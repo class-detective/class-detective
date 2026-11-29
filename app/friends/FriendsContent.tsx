@@ -236,7 +236,7 @@ export default function FriendsContent() {
           </section>
           <section className={panel} aria-labelledby="friend-search-heading">
             <h2 id="friend-search-heading" className="text-xl font-bold text-[#17382e]">Add a friend</h2>
-            <p className="mt-2 text-sm text-[#516f62]">Enter your friend's code to find them and send a friend request.</p>
+            <p className="mt-2 text-sm text-[#516f62]">Enter your friend&apos;s code to find them and send a friend request.</p>
             <form className="mt-4 flex flex-col gap-3 sm:flex-row" onSubmit={(event) => { event.preventDefault(); void findFriend(); }}>
               <div className="relative min-w-0 flex-1">
                 <Icon name="search" className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#82968c]"/>
@@ -263,7 +263,7 @@ export default function FriendsContent() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 ref={friendsHeading} tabIndex={-1} id="friends-heading" className="flex items-center gap-2 text-xl font-bold text-[#17382e]">Friends <span aria-label={`${friends.length} ${friends.length === 1 ? "friend" : "friends"}`} className="rounded-full bg-[#e4f3e6] px-2.5 py-1 text-xs font-bold tabular-nums text-[#215735]">{friends.length}</span></h2>
-                <p className="mt-2 text-sm text-[#516f62]">Manage the people you've connected with.</p>
+                <p className="mt-2 text-sm text-[#516f62]">Manage the people you&apos;ve connected with.</p>
               </div>
               <button type="button" onClick={chooseFriendToRemove} disabled={busy || friends.length === 0} className={`${secondary} disabled:cursor-not-allowed disabled:opacity-50`}>Remove friend</button>
             </div>
