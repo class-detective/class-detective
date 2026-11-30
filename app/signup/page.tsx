@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { notifyAuthSessionChanged } from "@/lib/authSessionEvents";
 import { MAJORS } from "@/lib/majors";
 import { useState, type FormEvent } from "react";
 
@@ -64,6 +65,7 @@ export default function SignupPage() {
         return;
       }
 
+      notifyAuthSessionChanged();
       router.replace("/dashboard");
     } catch {
       setFormError("Unable to create your account right now. Please try again.");

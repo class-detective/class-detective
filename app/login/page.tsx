@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { notifyAuthSessionChanged } from "@/lib/authSessionEvents";
 import { useState, type FormEvent } from "react";
 
 export default function LoginPage() {
@@ -37,6 +38,7 @@ export default function LoginPage() {
 
       form.reset();
       setShowPassword(false);
+      notifyAuthSessionChanged();
       router.replace("/");
     } catch {
       setFormError("Unable to log in right now. Please try again.");
