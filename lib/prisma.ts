@@ -1,4 +1,4 @@
-import { PrismaNeon } from "@prisma/adapter-neon";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/lib/generated/prisma/client";
 
 const globalForPrisma = globalThis as typeof globalThis & {
@@ -6,15 +6,17 @@ const globalForPrisma = globalThis as typeof globalThis & {
 };
 
 export function getPrismaClient(): PrismaClient {
-  if (!process.env.DATABASE_URL) {
+  if (!process.env.DATABASE_URL_POOLED) {
     throw new Error(
-      "DATABASE_URL is not configured. Add your pooled Neon connection string to .env.local."
+      "DATABASE_URL_POOLED is not configured. Add your pooled Prisma Postgres connection string to .env.local."
     );
   }
 
   if (!globalForPrisma.prisma) {
     globalForPrisma.prisma = new PrismaClient({
-      adapter: new PrismaNeon({ connectionString: process.env.DATABASE_URL }),
+      adapter: new PrismaPg({
+        connectionString: process.env.DATABASE_URL_POOLED,
+      }),
     });
   }
 

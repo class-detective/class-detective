@@ -20,9 +20,9 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
-## PostgreSQL accounts (Neon)
+## PostgreSQL accounts (Prisma Postgres)
 
-The app uses Prisma ORM 7 and Neon PostgreSQL for student accounts and login sessions. Neon is recommended here for its pooled serverless runtime connection and direct migration connection. Create a Neon project, then copy `.env.example` to `.env.local` and replace both placeholders with the project's pooled (`DATABASE_URL`) and direct (`DATABASE_URL_UNPOOLED`) connection strings. Keep these secrets out of Git.
+The app uses Prisma ORM 7 and Prisma Postgres for student accounts and login sessions. Copy `.env.example` to `.env.local` and replace the placeholders with the direct (`DATABASE_URL`) and pooled (`DATABASE_URL_POOLED`) connection strings from Prisma Postgres. Keep these secrets out of Git.
 
 ```bash
 npm ci
@@ -31,11 +31,11 @@ npm run db:migrate
 npm run dev
 ```
 
-`npm run db:migrate` applies the schema using the direct connection. For deployment, configure both connection strings in the hosting provider's secret settings and run `npm run db:deploy` before starting the app.
+`npm run db:migrate` applies the schema using the direct connection. The app uses the pooled connection at runtime. For deployment, configure both connection strings in the hosting provider's secret settings and run `npm run db:deploy` before starting the app.
 
-The signup form requires an email address and a password between 8 and 128 characters. Email and password confirmation are checked in the browser; the registration endpoint validates the account details again on the server. Passwords are stored as salted scrypt hashes, never as plaintext. Sessions are stored in PostgreSQL with only a hash of the random session token and expire after seven days.
+The signup form requires a full name, major, email address, and a password between 8 and 128 characters. Email and password confirmation are checked in the browser; the registration endpoint validates account details again on the server. Passwords are stored as salted scrypt hashes, never as plaintext. Sessions are stored in PostgreSQL with only a hash of the random session token and expire after seven days.
 
-`POST /api/auth/register` creates an account and returns its ID, normalized email, and creation time. If you have existing local accounts in `.data/accounts/`, run `npm run db:import-local-accounts` after configuring the database and applying migrations. The import preserves password hashes, skips accounts already present, and leaves the original files untouched. Existing sessions are not imported, so users must log in again.
+`POST /api/auth/register` creates an account and returns its ID, normalized email, profile, and creation time. If you have existing local accounts in `.data/accounts/`, run `npm run db:import-local-accounts` after configuring the database and applying migrations. The import preserves password hashes, skips accounts already present, and leaves the original files untouched. Existing sessions are not imported, so users must log in again.
 
 The login form verifies the password hash, sets a seven-day HTTP-only session cookie, and redirects successful sign-ins to the home page. Logging out revokes the database session. Accounts previously registered in the local `.data/accounts/` folder are not automatically imported into PostgreSQL; users must register again unless those records are migrated separately.
 
