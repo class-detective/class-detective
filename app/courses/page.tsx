@@ -4,6 +4,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import useCourses from "@/components/useCourses";
+import useEligibilityHistory from "@/components/useEligibilityHistory";
+import CourseEligibility from "@/components/CourseEligibility";
+import EligibilityIndicator from "@/components/EligibilityIndicator";
+import { evaluateCourseEligibility, type EligibilityResult } from "@/lib/eligibilityService";
 import { courseHref } from "@/lib/courseInfo";
 import {
   formatCredits,
@@ -20,10 +24,20 @@ const DEPARTMENT_LABEL = "ICS";
 
 export default function CoursesPage() {
   const { courses, loading, error } = useCourses();
+  const historyState = useEligibilityHistory();
   const [query, setQuery] = useState("");
   const [openKey, setOpenKey] = useState<string | null>(null);
 
   const allCourses = useMemo(() => groupSections(courses), [courses]);
+  const eligibilityByCourse = useMemo(() => {
+    if (historyState.status !== "signed_in") return new Map<string, EligibilityResult>();
+    const history = historyState.history;
+    return new Map(allCourses.map((course) => [course.key, evaluateCourseEligibility({
+      subject: course.subject,
+      courseNumber: course.courseNumber,
+      description: course.sections.find((section) => section.description?.trim())?.description,
+    }, history)]));
+  }, [allCourses, historyState]);
   const results = useMemo(
     () => allCourses.filter((course) => matchesSearch(course, query)),
     [allCourses, query]
@@ -39,6 +53,7 @@ export default function CoursesPage() {
           <p className="mt-2 text-base text-[#557166] sm:text-lg">
             Search {DEPARTMENT_LABEL} courses offered in {SEMESTER_LABEL}.
           </p>
+          <CourseEligibility state={historyState} />
         </header>
 
         {/* Search bar */}
@@ -104,6 +119,7 @@ export default function CoursesPage() {
                 <CourseRow
                   key={course.key}
                   course={course}
+                  eligibility={eligibilityByCourse.get(course.key)}
                   open={openKey === course.key}
                   onToggle={() =>
                     setOpenKey((current) => (current === course.key ? null : course.key))
@@ -122,10 +138,12 @@ function CourseRow({
   course,
   open,
   onToggle,
+  eligibility,
 }: {
   course: CourseGroup<Section>;
   open: boolean;
   onToggle: () => void;
+  eligibility?: EligibilityResult;
 }) {
   const panelId = `sections-${course.key}`;
   const sectionCount = course.sections.length;
@@ -149,6 +167,7 @@ function CourseRow({
         </div>
 
         <div className="flex w-full items-center gap-4 text-sm text-[#557166] sm:w-auto">
+          {eligibility && <EligibilityIndicator result={eligibility} />}
           <span>{formatCredits(course.credits)}</span>
           <span>
             {sectionCount} {sectionCount === 1 ? "section" : "sections"}
