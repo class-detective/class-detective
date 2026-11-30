@@ -25,8 +25,8 @@ function isUniqueConstraintError(error: unknown): boolean {
 export async function registerAccount(
   email: string,
   password: string,
-  fullName: string | null = null,
-  major: string | null = null
+  fullName: string,
+  major: string
 ) {
   const passwordSalt = randomBytes(16);
   const passwordHash = await hashPassword(password, passwordSalt);
