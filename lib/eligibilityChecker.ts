@@ -47,6 +47,15 @@ function uniqueReasons(reasons: string[]): string[] {
   return [...new Set(reasons)];
 }
 
+export function hasPassedCourse(subject: string, courseNumber: string, transcript: TranscriptCourse[]): boolean {
+  return transcript.some((course) =>
+    normalizeSubject(course.subject) === normalizeSubject(subject) &&
+    normalizeCourseNumber(course.courseNumber) === normalizeCourseNumber(courseNumber) &&
+    normalizeStatus(course.status) === "completed" &&
+    course.grade !== null && passingGrades.has(course.grade.trim().toUpperCase())
+  );
+}
+
 function checkCourse(
   subject: string,
   courseNumber: string,
@@ -66,12 +75,7 @@ function checkCourse(
     };
   }
 
-  const passed = matchingCourses.some(
-    (course) =>
-      normalizeStatus(course.status) === "completed" &&
-      course.grade !== null &&
-      passingGrades.has(course.grade.trim().toUpperCase())
-  );
+  const passed = hasPassedCourse(subject, courseNumber, matchingCourses);
 
   if (passed) {
     return {

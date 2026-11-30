@@ -18,6 +18,7 @@ export type ScheduledCourse = {
   section: string;
   code: string;
   name: string;
+  description?: string;
   credits: number;
   colorIndex?: number;
   instructors: string[];
@@ -32,6 +33,7 @@ export type ProvisionalCourse = {
   section: null;
   code: string;
   name: string;
+  description?: string;
   credits: number;
   colorIndex?: number;
   instructors: [];

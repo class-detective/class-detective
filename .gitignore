@@ -45,3 +45,8 @@ dist/
 .env
 
 /src/generated/prisma
+
+/playwright-report/
+/test-results/
+/playwright/.auth/
+/blob-report/

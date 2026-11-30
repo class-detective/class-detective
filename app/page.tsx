@@ -3,7 +3,6 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import CourseEligibility from "@/components/CourseEligibility";
 
 const features = [
   {
@@ -27,8 +26,6 @@ export default function Home() {
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col bg-[#0b3029] text-white">
 
-      {/* Handle transcript loading and course eligibility */}
-      <CourseEligibility />
 
       <main className="flex flex-1 flex-col">
 

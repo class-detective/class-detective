@@ -64,7 +64,7 @@ export function parsePrerequisites(
   // Find the prerequisite section.
   // Stop at the final period, but allow punctuation inside the expression.
   const match = description.match(
-    /\b(?:Pre|Prerequisite):\s*([\s\S]*?)(?=\.\s|\.?$)/i
+    /\b(?:Pre|Prerequisites?):\s*([\s\S]*?)(?=\.\s|\.?$)/i
   );
 
   const textBeforePrerequisites = match
@@ -317,7 +317,7 @@ export function parsePrerequisites(
     const parsedRequirement: Prerequisite =
       tokens.length > 0
         ? parseExpression()
-        : { type: "NO_REQUIREMENT" };
+        : { type: "REVIEW", description: "Empty prerequisite description" };
 
     // Never silently accept an expression the parser did not understand.
     if (position !== tokens.length) {
