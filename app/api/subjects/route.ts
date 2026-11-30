@@ -1,77 +1,71 @@
 
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
-const UH_SUBJECTS_URL =
-  "https://www.sis.hawaii.edu:9350/crseavail/api/subjects";
+const UH_API_URL = "https://www.sis.hawaii.edu:9350/crseavail/api/crosslist";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    const response = await fetch(UH_SUBJECTS_URL, {
-      method: "GET",
-      cache: "no-store",
-      headers: {
-        Accept: "*/*",
-        Referer: "https://www.sis.hawaii.edu:9350/crseavail/",
-        Origin: "https://www.sis.hawaii.edu:9350",
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
-        "X-Recaptcha-Token": "undefined",
-      },
-    });
+    const { searchParams } = new URL(request.url);
 
-    const responseText = await response.text();
+    const termCode = searchParams.get("termCode");
+    const campusCode = searchParams.get("campusCode") || "MAN";
 
-    console.log("UH status:", response.status);
-    console.log("UH response:", responseText.slice(0, 2000));
-
-    if (!response.ok) {
+    if (!termCode) {
       return NextResponse.json(
-        {
-          error: "UH API request failed",
-          status: response.status,
-          details: responseText.slice(0, 1000),
-        },
-        { status: response.status }
+        { error: "Missing termCode parameter" },
+        { status: 400 }
       );
     }
 
-    const records: unknown = JSON.parse(responseText);
+    const params = new URLSearchParams({
+      termCode,
+    });
 
-    if (!Array.isArray(records)) {
-      throw new Error("UH returned an unexpected response format");
+    const response = await fetch(
+      `${UH_API_URL}?${params.toString()}`,
+      {
+        headers: {
+          Accept: "*/*",
+          Referer: `https://www.sis.hawaii.edu:9350/crseavail/${termCode}/${campusCode}`,
+          "X-Recaptcha-Token": "undefined",
+        },
+        cache: "no-store",
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error(
+        `UH API request failed: ${response.status}`
+      );
     }
 
-    const subjectCodes = [
-      ...new Set(
-        records
-          .map((record) => {
-            if (
-              typeof record === "object" &&
-              record !== null &&
-              "stvsubjCode" in record
-            ) {
-              return record.stvsubjCode;
-            }
+    const data = await response.json();
 
-            return null;
-          })
+    // Only include courses belonging to the selected campus
+    const subjectCodes = Array.from(
+      new Set(
+        data
           .filter(
-            (code): code is string =>
-              typeof code === "string" && code.trim().length > 0
+            (course: { ssbsectCampCode?: string }) =>
+              course.ssbsectCampCode === campusCode
           )
-      ),
-    ].sort();
+          .map(
+            (course: { ssbsectSubjCode?: string }) =>
+              course.ssbsectSubjCode
+          )
+          .filter(
+            (subjectCode: string | undefined): subjectCode is string =>
+              Boolean(subjectCode)
+          )
+      )
+    ).sort();
 
     return NextResponse.json(subjectCodes);
   } catch (error) {
-    console.error("Subject API error:", error);
+    console.error("Error fetching subjects:", error);
 
     return NextResponse.json(
-      {
-        error: "Failed to fetch subject codes",
-        details:
-          error instanceof Error ? error.message : String(error),
-      },
+      { error: "Failed to fetch subjects" },
       { status: 500 }
     );
   }

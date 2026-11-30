@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -42,15 +43,33 @@ interface Course {
   waitlistCount: number | null;
 }
 
-export default function useCourses() {
+export default function useCourses(
+  subjectCode: string,
+  termCode: string,
+  campusCode: string
+) {
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
+    const controller = new AbortController();
+
     async function getCourses() {
+      setLoading(true);
+      setError("");
+
       try {
-        const response = await fetch("/api/courses");
+        const params = new URLSearchParams({
+          termCode,
+          campusCode,
+          subjectCode,
+        });
+
+        const response = await fetch(
+          `/api/courses?${params.toString()}`,
+          { signal: controller.signal }
+        );
 
         if (!response.ok) {
           throw new Error(`Request failed: ${response.status}`);
@@ -60,10 +79,7 @@ export default function useCourses() {
 
         const courseList = data.map((course) => ({
           ...course,
-
-          // Remove the extra trailing zero returned by the UH endpoint.
           courseNumber: course.courseNumber.replace(/0$/, ""),
-
           attributes: course.attributes ?? [],
           instructors: course.instructors ?? [],
           meetings: course.meetings ?? [],
@@ -79,18 +95,28 @@ export default function useCourses() {
 
         setCourses(courseList);
       } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") {
+          return;
+        }
+
         setError(
           err instanceof Error
             ? err.message
             : "Something went wrong."
         );
+
+        setCourses([]);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }
 
     getCourses();
-  }, []);
+
+    return () => controller.abort();
+  }, [subjectCode, termCode, campusCode]);
 
   return { courses, loading, error };
 }
