@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { use, useMemo } from "react";
 import useCourses from "@/components/useCourses";
+import useEligibilityHistory, { type EligibilityHistoryState } from "@/components/useEligibilityHistory";
+import CourseEligibility from "@/components/CourseEligibility";
+import EligibilityIndicator from "@/components/EligibilityIndicator";
+import { evaluateCourseEligibility } from "@/lib/eligibilityService";
 import { parseCourseKey, splitDescription } from "@/lib/courseInfo";
 import { formatCredits, groupSections } from "@/lib/courseSearch";
 
@@ -19,6 +23,7 @@ export default function CourseInfo({
   const { courseKey } = use(params);
   const wanted = parseCourseKey(courseKey);
   const { courses, loading, error } = useCourses();
+  const historyState = useEligibilityHistory();
 
   const course = useMemo(() => {
     const key = parseCourseKey(courseKey);
@@ -59,7 +64,7 @@ export default function CourseInfo({
           </StatusMessage>
         )}
 
-        {!loading && !error && course && <CourseDetails course={course} />}
+        {!loading && !error && course && <CourseDetails course={course} historyState={historyState} />}
       </div>
     </main>
   );
@@ -67,12 +72,15 @@ export default function CourseInfo({
 
 function CourseDetails({
   course,
+  historyState,
 }: {
+  historyState: EligibilityHistoryState;
   course: ReturnType<typeof groupSections<Section>>[number];
 }) {
   // Every section of a course carries the same description.
-  const description = course.sections.find((s) => s.description)?.description ?? "";
+  const description = course.sections.find((s) => s.description?.trim())?.description ?? "";
   const { summary, prerequisites } = splitDescription(description);
+  const eligibility = historyState.status === "signed_in" ? evaluateCourseEligibility({ ...course, description }, historyState.history) : undefined;
 
   const attributes = uniqueBy(
     course.sections.flatMap((section) => section.attributes),
@@ -132,6 +140,8 @@ function CourseDetails({
           <p className="mt-4 text-sm text-[#6b8479]">
             Course numbers without a department refer to {course.subject} courses.
           </p>
+          {eligibility && <div className="mt-4"><EligibilityIndicator result={eligibility} /></div>}
+          <CourseEligibility state={historyState} />
         </Card>
       </div>
 
