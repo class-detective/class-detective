@@ -8,6 +8,8 @@ config({ path: [".env.local", ".env"], quiet: true });
 type LocalAccount = {
   id: string;
   email: string;
+  fullName: string | null;
+  major: string | null;
   passwordHash: string;
   passwordSalt: string;
   createdAt: Date;
@@ -25,6 +27,8 @@ function isLocalAccount(value: unknown): value is Omit<LocalAccount, "createdAt"
   return (
     typeof account.id === "string" &&
     typeof account.email === "string" &&
+    (account.fullName === undefined || typeof account.fullName === "string") &&
+    (account.major === undefined || typeof account.major === "string") &&
     typeof account.passwordHash === "string" &&
     /^[\da-f]{128}$/i.test(account.passwordHash) &&
     typeof account.passwordSalt === "string" &&
@@ -78,6 +82,8 @@ async function main() {
     accounts.push({
       ...value,
       email: value.email.trim().toLowerCase(),
+      fullName: value.fullName ?? null,
+      major: value.major ?? null,
       createdAt: new Date(value.createdAt),
     });
   }

@@ -20,6 +20,38 @@ export async function POST(request: Request) {
 
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body.password === "string" ? body.password : "";
+  const fullName =
+    typeof body.fullName === "string"
+      ? body.fullName.trim().replace(/\s+/g, " ")
+      : null;
+  const major = typeof body.major === "string" ? body.major.trim() : null;
+
+  if (
+    (body.fullName !== undefined && fullName === null) ||
+    (body.major !== undefined && major === null) ||
+    ((fullName === null) !== (major === null))
+  ) {
+    return NextResponse.json(
+      { error: "Provide both your full name and major." },
+      { status: 400 }
+    );
+  }
+
+  if (
+    fullName !== null &&
+    (fullName.length < 2 ||
+      fullName.length > 100 ||
+      /[\u0000-\u001f\u007f]/.test(fullName))
+  ) {
+    return NextResponse.json(
+      { error: "Enter your full name (2-100 characters)." },
+      { status: 400 }
+    );
+  }
+
+  if (major !== null && (major.length === 0 || major.length > 150)) {
+    return NextResponse.json({ error: "Enter a valid major." }, { status: 400 });
+  }
 
   if (
     email.length > 254 ||
@@ -36,7 +68,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const account = await registerAccount(email, password);
+    const account = await registerAccount(email, password, fullName, major);
 
     if (!account) {
       return NextResponse.json(
@@ -50,6 +82,8 @@ export async function POST(request: Request) {
         account: {
           id: account.id,
           email: account.email,
+          fullName: account.fullName,
+          major: account.major,
           createdAt: account.createdAt,
         },
       },
