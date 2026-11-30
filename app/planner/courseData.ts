@@ -88,7 +88,7 @@ export function readResults(data: unknown, term: string): CourseResult[] {
         building: text(meeting.building), room: text(meeting.room), meetingType: text(meeting.meetingType),
       }];
     }) : [];
-    result.set(crn, { status: "scheduled", termCode: term, crn, section: text(item.section), code: `${subject} ${number}`.toUpperCase(), name: text(item.title), credits: credits !== null && Number.isFinite(credits) ? credits : null, instructors, meetings });
+    result.set(crn, { status: "scheduled", termCode: term, crn, section: text(item.section), code: `${subject} ${number}`.toUpperCase(), name: text(item.title), description: text(item.description), credits: credits !== null && Number.isFinite(credits) ? credits : null, instructors, meetings });
   }
   if (data.length > 0 && result.size === 0) throw new Error("The course API response does not contain recognizable class sections.");
   return [...result.values()];

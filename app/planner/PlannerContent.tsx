@@ -7,8 +7,10 @@ import { conflicts, fetchCourses, hasUnknownMeetings, isAsynchronous, schedule, 
 import type { CourseResult, PublicationInfo } from "./courseData";
 import WeeklySchedule from "./WeeklySchedule";
 import CourseColorPicker from "./CourseColorPicker";
-import EligibilityIndicator, { EligibilityDetails } from "./EligibilityIndicator";
-import type { EligibilityResults } from "./EligibilityIndicator";
+import EligibilityIndicator from "./EligibilityIndicator";
+import useEligibilityHistory from "@/components/useEligibilityHistory";
+import CourseEligibility from "@/components/CourseEligibility";
+import { evaluatePlannedCourseEligibility, unavailableHistory, type EligibilityHistory } from "@/lib/eligibilityService";
 import { assignCourseColors, getCourseColorIndex, isCourseColorIndex } from "./courseColors";
 
 const terms: Term[] = ["Spring", "Summer", "Fall"];
@@ -170,19 +172,18 @@ function RemovalDialog({ request, onCancel, onConfirm }: { request: RemovalReque
 
 type PlannerContentProps = {
   initialPlan?: SemesterPlan[];
-  eligibilityResults?: EligibilityResults;
 };
 
 type SemesterCardProps = {
   semester: SemesterPlan;
-  eligibilityResults?: EligibilityResults;
+  history: EligibilityHistory;
   onAddCourse: (course: PlannedCourse) => void;
   onRemoveCourse: (code: string) => void;
   onChangeColor: (code: string, colorIndex: number) => void;
   onRemoveSemester: () => void;
 };
 
-function SemesterCard({ semester, eligibilityResults, onAddCourse, onRemoveCourse, onRemoveSemester, onChangeColor }: SemesterCardProps) {
+function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemoveSemester, onChangeColor }: SemesterCardProps) {
   const [error, setError] = useState("");
   const [searchInput, setSearchInput] = useState({ value: "", expand: false });
   const searchVersion = useRef(0);
@@ -306,7 +307,7 @@ function SemesterCard({ semester, eligibilityResults, onAddCourse, onRemoveCours
 
   function selectCourse(course: CourseResult) {
     if (!published || resultMode !== "published" || course.termCode !== targetTerm || course.credits === null) return;
-    const candidate = { ...course, credits: course.credits };
+    const candidate = { ...course, description: results.find((section) => section.code === course.code && section.description?.trim())?.description ?? course.description, credits: course.credits };
     if (!courseCanBeSelected(semester.courses, candidate)) return;
     onAddCourse(candidate);
   }
@@ -318,6 +319,7 @@ function SemesterCard({ semester, eligibilityResults, onAddCourse, onRemoveCours
     const candidate: PlannedCourse = {
       status: "provisional", termCode: targetTerm, referenceTermCode: first.termCode,
       code: first.code, name: sections.find((section) => section.name)?.name || "Title unavailable",
+      description: sections.find((section) => section.description?.trim())?.description,
       credits: first.credits, crn: null, section: null, instructors: [], meetings: [],
     };
     if (courseCanBeSelected(semester.courses, candidate)) onAddCourse(candidate);
@@ -381,7 +383,7 @@ function SemesterCard({ semester, eligibilityResults, onAddCourse, onRemoveCours
                         <span className="min-w-0 break-words">
                           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <span className="font-bold">{course.code}</span>
-                            <EligibilityIndicator result={eligibilityResults?.[targetTerm]?.[course.code]} />
+                            <EligibilityIndicator result={evaluatePlannedCourseEligibility(course, history)} />
                           </span>
                           {course.name && <span className="mt-0.5 block text-sm text-[#516f62]">{course.name}</span>}
                           {published && course.status === "provisional" && <span className="mt-1 block text-xs font-semibold text-[#79663f]">Section not selected</span>}
@@ -411,7 +413,6 @@ function SemesterCard({ semester, eligibilityResults, onAddCourse, onRemoveCours
                         </div>
                         <button type="button" aria-label={`Remove ${course.code} from ${semester.term} ${semester.year}`} className={removeButton} onClick={() => onRemoveCourse(course.code)}>Remove</button>
                       </div>
-                      <EligibilityDetails result={eligibilityResults?.[targetTerm]?.[course.code]} />
                     </div>
                   </div>
                 </li>
@@ -477,7 +478,7 @@ function SemesterCard({ semester, eligibilityResults, onAddCourse, onRemoveCours
                 <span className="block min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="font-bold">{code}</span>
-                    <EligibilityIndicator result={eligibilityResults?.[targetTerm]?.[code]} />
+                    <EligibilityIndicator result={evaluatePlannedCourseEligibility({ code, description: sections.find((section) => section.description?.trim())?.description }, history)} />
                   </span>
                   <span className="block text-sm text-[#516f62]">{name}</span>
                   <span className="mt-1 block text-xs font-semibold text-[#516f62]">{creditSummary}{resultMode === "published" && sections.length === 1 && " · 1 section"}{planned && " · Already planned"}</span>
@@ -524,7 +525,9 @@ function SemesterCard({ semester, eligibilityResults, onAddCourse, onRemoveCours
   );
 }
 
-export default function PlannerContent({ initialPlan = [], eligibilityResults }: PlannerContentProps) {
+export default function PlannerContent({ initialPlan = [] }: PlannerContentProps) {
+  const historyState = useEligibilityHistory();
+  const history = historyState.status === "signed_in" ? historyState.history : unavailableHistory;
   const [semesters, setSemesters] = useState<SemesterPlan[]>(() => sortSemesters(initialPlan.map((semester) => ({ ...semester, courses: assignCourseColors(semester.courses) }))));
   const [undo, setUndo] = useState<{ plan: SemesterPlan[]; label: string } | null>(null);
   const [pendingRemoval, setPendingRemoval] = useState<RemovalRequest | null>(null);
@@ -608,6 +611,7 @@ export default function PlannerContent({ initialPlan = [], eligibilityResults }:
           <p className="mt-3 max-w-[720px] text-base leading-relaxed text-[#516f62] sm:text-lg">
             Organize your upcoming semesters and keep track of the courses you plan to take.
           </p>
+          <CourseEligibility state={historyState} />
         </div>
       </section>
 
@@ -676,7 +680,7 @@ export default function PlannerContent({ initialPlan = [], eligibilityResults }:
                 <SemesterCard
                   key={key}
                   semester={semester}
-                  eligibilityResults={eligibilityResults}
+                  history={history}
                   onAddCourse={(course) => addCourse(key, course)}
                   onChangeColor={(code, colorIndex) => changeCourseColor(key, code, colorIndex)}
                   onRemoveCourse={(code) => {
