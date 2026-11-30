@@ -54,11 +54,22 @@ export default function Home() {
                 Find the classes you&apos;re eligible to take.
               </h1>
 
-              <p className="mt-7 max-w-3xl text-lg leading-relaxed text-white/95 sm:text-xl lg:text-2xl">
-                Class Detective helps students easily discover courses they
-                can take based on their academic history, without having to
-                sift through pages of course catalogs.
-              </p>
+              <div className="max-w-3xl">
+                <p className="mt-6 text-base leading-relaxed text-white/90 sm:text-lg">
+                  Class Detective helps University of Hawaiʻi students find courses they&apos;re
+                  eligible to take based on their academic history.
+                </p>
+
+                <p className="mt-3 text-base leading-relaxed text-white/90 sm:text-lg">
+                  Students upload their transcripts to receive a personalized list of eligible
+                  courses, along with access to course descriptions, prerequisites, availability, and more.
+                </p>
+
+                <p className="mt-3 text-base leading-relaxed text-white/90 sm:text-lg">
+                  Students can also plan future semesters by adding courses to their schedules
+                  and connecting with friends to view and compare each other&apos;s plans.
+                </p>
+              </div>
 
               <div className="mt-9 flex flex-wrap gap-4">
 
