@@ -4,10 +4,19 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { notifyAuthSessionChanged } from "@/lib/authSessionEvents";
-import { useState, type FormEvent } from "react";
+import { useState, useSyncExternalStore, type FormEvent } from "react";
+
+const subscribeToHydration = () => () => {};
+const getHydratedSnapshot = () => true;
+const getServerHydratedSnapshot = () => false;
 
 export default function LoginPage() {
   const router = useRouter();
+  const hydrated = useSyncExternalStore(
+    subscribeToHydration,
+    getHydratedSnapshot,
+    getServerHydratedSnapshot,
+  );
   const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -90,7 +99,7 @@ export default function LoginPage() {
         </div>
 
         <div className="rounded-[22px] border border-[#dbe6df] bg-white px-6 py-8 shadow-[0_18px_55px_rgba(24,63,46,0.10)] sm:px-10 sm:py-10">
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form method="post" onSubmit={handleSubmit} data-hydrated={hydrated} className="space-y-6">
             <div>
               <label htmlFor="login-email" className="mb-2 block text-sm font-bold text-[#17382e]">
                 Email
@@ -154,7 +163,7 @@ export default function LoginPage() {
 
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={!hydrated || isSubmitting}
               className="flex h-14 w-full items-center justify-center rounded-xl bg-[#21833c] px-5 text-base font-bold text-white shadow-sm transition-colors hover:bg-[#176c30] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#21833c] disabled:cursor-wait disabled:opacity-70"
             >
               {isSubmitting ? "Logging in..." : "Log in"}

@@ -22,7 +22,9 @@ export class UploadPage extends BasePage {
   }
 
   async uploadPdfTranscript() {
-    await this.page.locator('input[type=file]').setInputFiles(resolve('tests/fixtures/sample-transcript-2.pdf'));
+    const fileInput = this.page.locator('input[type=file]');
+    await expect(fileInput).toHaveAttribute('data-hydrated', 'true');
+    await fileInput.setInputFiles(resolve('tests/fixtures/sample-transcript-2.pdf'));
     await expect(this.page.getByText('PDF converted', { exact: true })).toBeVisible();
     await expect(this.page.getByText('Jane Sample', { exact: true })).toBeVisible();
     await expect(this.page.getByRole('row').filter({ hasText: 'ICS 491' })).toContainText('Special Topics: Human-Computer Interaction and Accessible Design');
