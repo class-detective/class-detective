@@ -15,6 +15,7 @@ import { assignCourseColors, getCourseColorIndex, isCourseColorIndex } from "./c
 import { isSemesterPlanList } from "./planValidation";
 
 const terms: Term[] = ["Spring", "Summer", "Fall"];
+const maxAutomaticSaveRetries = 3;
 const inputClass = "w-full rounded-lg border border-[#dce9df] bg-white px-3 py-2.5 text-sm text-[#102e25] outline-none focus:border-[#236a3c] focus:ring-2 focus:ring-[#236a3c]/20";
 const primaryButton = "rounded-lg bg-[#0a2d26] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#174d2d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#236a3c]";
 const removeButton = "rounded-md px-2 py-1 text-xs font-semibold text-[#a33d3d] transition hover:bg-[#fff0f0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a33d3d]";
@@ -536,6 +537,7 @@ export default function PlannerContent() {
   const latestPlanRef = useRef<SemesterPlan[]>([]);
   const lastSavedPlanRef = useRef("");
   const saveInProgressRef = useRef(false);
+  const saveRetriesRef = useRef({ snapshot: "", count: 0 });
   const [undo, setUndo] = useState<{ plan: SemesterPlan[]; label: string } | null>(null);
   const [pendingRemoval, setPendingRemoval] = useState<RemovalRequest | null>(null);
   const [term, setTerm] = useState<Term>("Spring");
@@ -618,6 +620,7 @@ export default function PlannerContent() {
 
             lastSavedPlanRef.current = pendingSnapshot;
             setPersistedSnapshot(pendingSnapshot);
+            saveRetriesRef.current = { snapshot: pendingSnapshot, count: 0 };
             pendingPlan = latestPlanRef.current;
             pendingSnapshot = JSON.stringify(pendingPlan);
           }
@@ -627,8 +630,15 @@ export default function PlannerContent() {
           setSaveError(error instanceof Error ? error.message : "Unable to save your course plan. Please try again.");
         } finally {
           saveInProgressRef.current = false;
-          if (JSON.stringify(latestPlanRef.current) !== lastSavedPlanRef.current) {
-            setSaveAttempt((attempt) => attempt + 1);
+          const latestSnapshot = JSON.stringify(latestPlanRef.current);
+          if (latestSnapshot !== lastSavedPlanRef.current) {
+            if (saveRetriesRef.current.snapshot !== latestSnapshot) {
+              saveRetriesRef.current = { snapshot: latestSnapshot, count: 0 };
+            }
+            if (saveRetriesRef.current.count < maxAutomaticSaveRetries) {
+              saveRetriesRef.current.count += 1;
+              setSaveAttempt((attempt) => attempt + 1);
+            }
           }
         }
       })();
@@ -775,13 +785,16 @@ export default function PlannerContent() {
         <div className="mt-8 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-2xl font-extrabold tracking-tight">Your Plan</h2>
           <div className="flex items-center gap-3 text-sm text-[#516f62]">
-            {saveStatus === "saving" || planHasUnsavedChanges ? (
-              <p role="status">Saving...</p>
-            ) : saveStatus === "error" ? (
+            {saveStatus === "error" ? (
               <>
                 <p role="alert">{saveError}</p>
-                <button type="button" onClick={() => setSaveAttempt((attempt) => attempt + 1)} className="font-bold text-[#236a3c] underline">Retry</button>
+                <button type="button" onClick={() => {
+                  saveRetriesRef.current = { snapshot: JSON.stringify(latestPlanRef.current), count: 0 };
+                  setSaveAttempt((attempt) => attempt + 1);
+                }} className="font-bold text-[#236a3c] underline">Retry</button>
               </>
+            ) : saveStatus === "saving" || planHasUnsavedChanges ? (
+              <p role="status">Saving...</p>
             ) : (
               <p role="status">All changes saved</p>
             )}

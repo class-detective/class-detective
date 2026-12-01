@@ -21,7 +21,6 @@ model User {
   passwordSalt String        @db.Char(32)
   createdAt    DateTime      @default(now()) @db.Timestamptz(3)
   sessions     Session[]
-  coursePlan   CoursePlan?
 }
 
 model Session {
@@ -42,5 +41,4 @@ model CoursePlan {
   semesters Json     @default("[]")
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
