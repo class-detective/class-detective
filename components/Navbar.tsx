@@ -3,11 +3,12 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { AUTH_SESSION_CHANGED } from "@/lib/authSessionEvents";
 
-type AuthState =
+export type AuthState =
   | { status: "loading" | "signedOut" | "error" }
-  | { status: "signedIn"; email: string };
+  | { status: "signedIn" };
 
 function getSessionEmail(value: unknown): string | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -24,10 +25,26 @@ function getSessionEmail(value: unknown): string | null {
   return typeof email === "string" ? email : null;
 }
 
-export default function Navbar() {
+function NavbarRouteObserver({ onPathChange }: { onPathChange: (pathname: string) => void }) {
   const pathname = usePathname();
+
+  useEffect(() => {
+    onPathChange(pathname);
+  }, [pathname, onPathChange]);
+
+  return null;
+}
+
+export default function Navbar({
+  initialAuthState = { status: "loading" },
+  awaitingServer = false,
+}: {
+  initialAuthState?: AuthState;
+  awaitingServer?: boolean;
+} = {}) {
+  const [pathname, setPathname] = useState<string | null>(null);
   const router = useRouter();
-  const [authState, setAuthState] = useState<AuthState>({ status: "loading" });
+  const [authState, setAuthState] = useState<AuthState>(initialAuthState);
 
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutNotice, setLogoutNotice] = useState<"success" | "error" | null>(null);
@@ -42,43 +59,109 @@ export default function Navbar() {
   }, [logoutNotice]);
 
   useEffect(() => {
-    if (logoutPending.current) return;
-    let active = true;
-    const generation = sessionGeneration.current;
-    const isCurrent = () => active && generation === sessionGeneration.current;
+    if (awaitingServer) return;
 
-    async function loadSession() {
-      try {
-        const response = await fetch("/api/auth/session", { cache: "no-store" });
+    let controller: AbortController | undefined;
+    let retryTimer: number | undefined;
 
-        if (response.status === 401) {
-          if (isCurrent()) setAuthState({ status: "signedOut" });
+    function cancelSessionCheck() {
+      controller?.abort();
+      controller = undefined;
+      window.clearTimeout(retryTimer);
+    }
+
+    function refreshSession(force = false) {
+      if (logoutPending.current || (controller && !force)) return;
+      cancelSessionCheck();
+      const requestController = new AbortController();
+      controller = requestController;
+      const generation = sessionGeneration.current;
+      const isCurrent = () => !requestController.signal.aborted && generation === sessionGeneration.current;
+
+      function finish() {
+        if (controller === requestController) controller = undefined;
+      }
+
+      function retry(attempt: number, unauthorized: number) {
+        retryTimer = window.setTimeout(() => void loadSession(attempt + 1, unauthorized), 250 * (attempt + 1));
+      }
+
+      async function loadSession(attempt = 0, unauthorized = 0) {
+        if (!isCurrent()) {
+          finish();
           return;
         }
 
-        if (!response.ok) {
-          throw new Error(`Session lookup failed with status ${response.status}`);
+        try {
+          const response = await fetch("/api/auth/session", {
+            cache: "no-store",
+            credentials: "same-origin",
+            signal: requestController.signal,
+          });
+
+          if (!isCurrent()) {
+            finish();
+            return;
+          }
+
+          if (response.status === 401) {
+            if (unauthorized > 0) {
+              setAuthState({ status: "signedOut" });
+              finish();
+            } else if (attempt < 2) {
+              retry(attempt, 1);
+            } else {
+              setAuthState({ status: "error" });
+              finish();
+            }
+            return;
+          }
+
+          if (!response.ok) {
+            throw new Error(`Session lookup failed with status ${response.status}`);
+          }
+
+          const email = getSessionEmail(await response.json());
+          if (!email) throw new Error("Session response did not contain a user email.");
+          if (isCurrent()) setAuthState({ status: "signedIn" });
+          finish();
+        } catch (error) {
+          if (!isCurrent()) {
+            finish();
+            return;
+          }
+          if (attempt < 2) {
+            retry(attempt, 0);
+            return;
+          }
+          console.error("Unable to verify student account session:", error);
+          setAuthState({ status: "error" });
+          finish();
         }
-
-        const email = getSessionEmail(await response.json());
-
-        if (!email) {
-          throw new Error("Session response did not contain a user email.");
-        }
-
-        if (isCurrent()) setAuthState({ status: "signedIn", email });
-      } catch (error) {
-        console.error("Unable to verify student account session:", error);
-        if (isCurrent()) setAuthState({ status: "error" });
       }
+
+      void loadSession();
     }
 
-    void loadSession();
+    const handleAuthChange = () => refreshSession(true);
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") refreshSession();
+    };
+
+    if (initialAuthState.status === "loading" || initialAuthState.status === "error") refreshSession();
+    window.addEventListener(AUTH_SESSION_CHANGED, handleAuthChange);
+    window.addEventListener("focus", handleVisibility);
+    document.addEventListener("visibilitychange", handleVisibility);
+    const interval = window.setInterval(handleVisibility, 60_000);
 
     return () => {
-      active = false;
+      cancelSessionCheck();
+      window.removeEventListener(AUTH_SESSION_CHANGED, handleAuthChange);
+      window.removeEventListener("focus", handleVisibility);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.clearInterval(interval);
     };
-  }, [pathname]);
+  }, [awaitingServer, initialAuthState.status]);
 
   async function handleLogout() {
     if (logoutPending.current || authState.status !== "signedIn") return;
@@ -108,7 +191,7 @@ export default function Navbar() {
   }
 
   const isActive = (href: string) =>
-    href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+    pathname !== null && (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
 
   const navLinkClass = (href: string) =>
     `pb-1 transition-colors hover:text-white ${
@@ -119,6 +202,9 @@ export default function Navbar() {
 
   return (
     <>
+      <Suspense fallback={null}>
+        <NavbarRouteObserver onPathChange={setPathname} />
+      </Suspense>
       <header className="relative z-10 border-b border-white/10 bg-[#0a2d26] text-white">
         <nav
           aria-label="Main navigation"
@@ -141,6 +227,12 @@ export default function Navbar() {
             <Link href="/courses" aria-current={isActive("/courses") ? "page" : undefined} className={navLinkClass("/courses")}>
               Courses
             </Link>
+            {authState.status === "loading" && (
+              <>
+                <span aria-hidden="true" className="invisible pb-1">Planner</span>
+                <span aria-hidden="true" className="invisible pb-1">Friends</span>
+              </>
+            )}
             {authState.status === "signedIn" && (
               <>
                 <Link href="/planner" aria-current={isActive("/planner") ? "page" : undefined} className={navLinkClass("/planner")}>
@@ -175,13 +267,8 @@ export default function Navbar() {
                   {isLoggingOut ? "Logging out..." : "Log out"}
                 </button>
               </>
-            ) : (
+            ) : authState.status === "signedOut" ? (
               <>
-                {authState.status === "error" && (
-                  <span role="alert" className="rounded px-2 py-1 text-xs text-[#ffd6d6]">
-                    Session status unavailable
-                  </span>
-                )}
                 <Link
                   href="/login"
                   className="rounded-lg border border-white/65 px-4 py-2.5 transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
@@ -195,6 +282,14 @@ export default function Navbar() {
                   Sign Up
                 </Link>
               </>
+            ) : authState.status === "error" ? (
+              <span role="alert" className="rounded px-2 py-1 text-xs text-[#ffd6d6]">
+                Session status unavailable
+              </span>
+            ) : (
+              <div role="status" className="flex h-10 w-[190px] items-center justify-end">
+                <span className="sr-only">Checking session...</span>
+              </div>
             )}
           </div>
         </nav>

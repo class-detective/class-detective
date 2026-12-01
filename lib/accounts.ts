@@ -1,22 +1,5 @@
-import {
-  createHash,
-  randomBytes,
-  randomUUID,
-  scrypt,
-  timingSafeEqual,
-} from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-
-type StoredAccount = {
-  id: string;
-  email: string;
-  fullName?: string;
-  major?: string;
-  passwordHash: string;
-  passwordSalt: string;
-  createdAt: string;
-};
+import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { getPrismaClient } from "@/lib/prisma";
 
 function hashPassword(password: string, salt: Buffer): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -30,54 +13,13 @@ function hashPassword(password: string, salt: Buffer): Promise<Buffer> {
   });
 }
 
-function isStoredAccount(value: unknown): value is StoredAccount {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return false;
-  }
-
-  const account = value as Record<string, unknown>;
-
+function isUniqueConstraintError(error: unknown): boolean {
   return (
-    typeof account.id === "string" &&
-    typeof account.email === "string" &&
-    (account.fullName === undefined || typeof account.fullName === "string") &&
-    (account.major === undefined || typeof account.major === "string") &&
-    typeof account.passwordHash === "string" &&
-    /^[\da-f]{128}$/i.test(account.passwordHash) &&
-    typeof account.passwordSalt === "string" &&
-    /^[\da-f]{32}$/i.test(account.passwordSalt) &&
-    typeof account.createdAt === "string"
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "P2002"
   );
-}
-
-async function findAccount(email: string): Promise<StoredAccount | null> {
-  const accountKey = createHash("sha256").update(email).digest("hex");
-  const accountPath = join(process.cwd(), ".data", "accounts", `${accountKey}.json`);
-  let contents: string;
-
-  try {
-    contents = await readFile(accountPath, "utf8");
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-      return null;
-    }
-
-    throw error;
-  }
-
-  let account: unknown;
-
-  try {
-    account = JSON.parse(contents);
-  } catch {
-    throw new Error("Stored account record is not valid JSON.");
-  }
-
-  if (!isStoredAccount(account)) {
-    throw new Error("Stored account record has an invalid format.");
-  }
-
-  return account;
 }
 
 export async function registerAccount(
@@ -85,55 +27,57 @@ export async function registerAccount(
   password: string,
   fullName: string,
   major: string
-): Promise<StoredAccount | null> {
-  const accountsDirectory = join(process.cwd(), ".data", "accounts");
-  await mkdir(accountsDirectory, { recursive: true });
-
+) {
   const passwordSalt = randomBytes(16);
   const passwordHash = await hashPassword(password, passwordSalt);
-  const account: StoredAccount = {
-    id: randomUUID(),
-    email,
-    fullName,
-    major,
-    passwordHash: passwordHash.toString("hex"),
-    passwordSalt: passwordSalt.toString("hex"),
-    createdAt: new Date().toISOString(),
-  };
-  const accountKey = createHash("sha256").update(email).digest("hex");
-  const accountPath = join(accountsDirectory, `${accountKey}.json`);
 
   try {
-    await writeFile(accountPath, JSON.stringify(account), {
-      encoding: "utf8",
-      flag: "wx",
-      mode: 0o600,
+    return await getPrismaClient().user.create({
+      data: {
+        email,
+        fullName,
+        major,
+        passwordHash: passwordHash.toString("hex"),
+        passwordSalt: passwordSalt.toString("hex"),
+      },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        major: true,
+        createdAt: true,
+      },
     });
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "EEXIST") {
+    if (isUniqueConstraintError(error)) {
       return null;
     }
 
     throw error;
   }
-
-  return account;
 }
 
-export async function verifyAccountCredentials(
-  email: string,
-  password: string
-): Promise<Pick<StoredAccount, "id" | "email"> | null> {
-  const account = await findAccount(email);
+export async function verifyAccountCredentials(email: string, password: string) {
+  const account = await getPrismaClient().user.findUnique({
+    where: { email },
+    select: {
+      id: true,
+      email: true,
+      passwordHash: true,
+      passwordSalt: true,
+    },
+  });
 
   if (!account) {
     await hashPassword(password, Buffer.alloc(16));
     return null;
   }
 
-  const passwordSalt = Buffer.from(account.passwordSalt, "hex");
   const expectedHash = Buffer.from(account.passwordHash, "hex");
-  const actualHash = await hashPassword(password, passwordSalt);
+  const actualHash = await hashPassword(
+    password,
+    Buffer.from(account.passwordSalt, "hex")
+  );
 
   if (!timingSafeEqual(actualHash, expectedHash)) {
     return null;
@@ -142,20 +86,14 @@ export async function verifyAccountCredentials(
   return { id: account.id, email: account.email };
 }
 
-export async function getAccountProfile(email: string): Promise<{
-  id: string;
-  email: string;
-  fullName: string | null;
-  major: string | null;
-} | null> {
-  const account = await findAccount(email);
-
-  if (!account) return null;
-
-  return {
-    id: account.id,
-    email: account.email,
-    fullName: account.fullName ?? null,
-    major: account.major ?? null,
-  };
+export async function getAccountProfile(email: string) {
+  return getPrismaClient().user.findUnique({
+    where: { email },
+    select: {
+      id: true,
+      email: true,
+      fullName: true,
+      major: true,
+    },
+  });
 }

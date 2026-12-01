@@ -1,12 +1,15 @@
 "use client";
 
-import { useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode } from "react";
 import { convertCsvToTranscript, type Transcript } from "../../scripts/transcript-converter.mjs";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const panel = "rounded-2xl border border-[#d4e2d7] bg-white p-5 shadow-sm sm:p-7";
 const primaryButton = "rounded-xl bg-[#21833c] px-5 py-3 font-semibold text-white transition-colors hover:bg-[#176c30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c] disabled:cursor-not-allowed disabled:opacity-50";
 const removeButton = "shrink-0 rounded-md px-2 py-1 text-sm font-semibold text-[#a33d3d] transition hover:bg-[#fff0f0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a33d3d] disabled:cursor-not-allowed disabled:opacity-50";
+const subscribeToHydration = () => () => {};
+const getHydratedSnapshot = () => true;
+const getServerHydratedSnapshot = () => false;
 
 type IconName = "upload" | "file" | "check" | "shield" | "trash";
 
@@ -86,6 +89,11 @@ export default function UploadContent() {
   const cancelRemoval = useRef<HTMLButtonElement>(null);
   const browseButton = useRef<HTMLButtonElement>(null);
   const reading = useRef(false);
+  const hydrated = useSyncExternalStore(
+    subscribeToHydration,
+    getHydratedSnapshot,
+    getServerHydratedSnapshot,
+  );
   const [file, setFile] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
   const [processing, setProcessing] = useState(false);
@@ -164,7 +172,7 @@ export default function UploadContent() {
             <section aria-labelledby="select-heading" className={panel}>
               <h2 id="select-heading" className="text-xl font-bold text-[#17382e]">Select your transcript</h2>
               <p className="mt-2 text-sm text-[#516f62]">Choose a CSV or PDF file to get started.</p>
-              <input ref={inputRef} type="file" accept=".csv,.pdf,text/csv,application/pdf" className="hidden" disabled={processing} onChange={(event) => { void selectFiles(event.currentTarget.files); event.currentTarget.value = ""; }} />
+              <input ref={inputRef} type="file" accept=".csv,.pdf,text/csv,application/pdf" className="hidden" disabled={processing} data-hydrated={hydrated} onChange={(event) => { void selectFiles(event.currentTarget.files); event.currentTarget.value = ""; }} />
               <div
                 onDragEnter={(event) => { event.preventDefault(); if (!processing) { dragDepth.current += 1; setDragging(true); } }}
                 onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = processing ? "none" : "copy"; }}

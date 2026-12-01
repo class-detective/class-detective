@@ -12,7 +12,6 @@ export function timeLabel(minutes: number) {
   const hour = Math.floor(minutes / 60);
   return `${hour % 12 || 12}:${String(minutes % 60).padStart(2, "0")} ${hour % 24 < 12 ? "AM" : "PM"}`;
 }
-
 export function sameSection(a: Course, b: Course) {
   return a.sectionId !== null && a.sectionId === b.sectionId && a.code === b.code;
 }
@@ -98,4 +97,3 @@ export function alignCourses(mine: Course[], friend: Course[]) {
     friend: [...orderedFriend, ...friend.filter((_, index) => !usedFriend.has(index))],
   };
 }
-

@@ -20,9 +20,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Registration details are required." }, { status: 400 });
   }
 
-  const fullName = typeof body.fullName === "string"
-    ? body.fullName.trim().replace(/\s+/g, " ")
-    : "";
+  const fullName =
+    typeof body.fullName === "string"
+      ? body.fullName.trim().replace(/\s+/g, " ")
+      : "";
   const major = typeof body.major === "string" ? body.major : "";
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body.password === "string" ? body.password : "";
@@ -60,7 +61,7 @@ export async function POST(request: Request) {
     }
 
     try {
-      const { token } = await createSession({
+      const token = await createSession({
         userId: account.id,
         email: account.email,
       });

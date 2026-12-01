@@ -44,8 +44,15 @@ jobs:
         run: npm ci
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
+      - name: Apply database migrations
+        run: npm run db:migrate:playwright
+        env:
+          PLAYWRIGHT_DATABASE_URL: ${{ secrets.PLAYWRIGHT_DATABASE_URL }}
       - name: Run Playwright tests
         run: npm run test:e2e -- --global-timeout=900000
+        env:
+          PLAYWRIGHT_DATABASE_URL: ${{ secrets.PLAYWRIGHT_DATABASE_URL }}
+          PLAYWRIGHT_DATABASE_URL_POOLED: ${{ secrets.PLAYWRIGHT_DATABASE_URL_POOLED }}
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v5
