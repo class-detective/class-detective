@@ -33,6 +33,10 @@ npm run dev
 
 `npm run db:migrate` applies the schema using the direct connection. The app uses the pooled connection at runtime. For deployment, configure both connection strings in the hosting provider's secret settings and run `npm run db:deploy` before starting the app.
 
+## Playwright database
+
+Set `PLAYWRIGHT_DATABASE_URL` and `PLAYWRIGHT_DATABASE_URL_POOLED` in `.env.local` to a dedicated test database. Playwright passes these to its Next.js test server as `DATABASE_URL` and `DATABASE_URL_POOLED`, so test requests use the test database rather than the regular app database. Apply migrations with `npm run db:migrate:playwright`, then run `npm run test:e2e`. Tests may leave records in this database; do not point these variables at development or production data.
+
 The signup form requires a full name, major, email address, and a password between 8 and 128 characters. Email and password confirmation are checked in the browser; the registration endpoint validates account details again on the server. Passwords are stored as salted scrypt hashes, never as plaintext. Sessions are stored in PostgreSQL with only a hash of the random session token and expire after seven days.
 
 `POST /api/auth/register` creates an account and returns its ID, normalized email, profile, and creation time. If you have existing local accounts in `.data/accounts/`, run `npm run db:import-local-accounts` after configuring the database and applying migrations. The import preserves password hashes, skips accounts already present, and leaves the original files untouched. Existing sessions are not imported, so users must log in again.

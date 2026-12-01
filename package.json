@@ -11,6 +11,7 @@
     "test:e2e": "playwright test",
     "db:generate": "prisma generate --schema prisma/schema.prisma",
     "db:migrate": "prisma migrate dev --config prisma7.config.ts",
+    "db:migrate:playwright": "prisma migrate deploy --config prisma7.playwright.config.ts",
     "db:deploy": "prisma migrate deploy --config prisma7.config.ts",
     "db:import-local-accounts": "tsx scripts/import-local-accounts.ts"
   },

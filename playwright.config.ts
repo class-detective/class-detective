@@ -1,4 +1,17 @@
 import { defineConfig, devices } from '@playwright/test';
+import { config as loadEnv } from 'dotenv';
+
+loadEnv({ path: '.env.local' });
+
+const playwrightDatabaseUrl = process.env.PLAYWRIGHT_DATABASE_URL;
+const playwrightDatabaseUrlPooled =
+  process.env.PLAYWRIGHT_DATABASE_URL_POOLED;
+
+if (!playwrightDatabaseUrl || !playwrightDatabaseUrlPooled) {
+  throw new Error(
+    'Set PLAYWRIGHT_DATABASE_URL and PLAYWRIGHT_DATABASE_URL_POOLED in .env.local to run end-to-end tests.'
+  );
+}
 
 const baseURL = 'http://127.0.0.1:3100';
 
@@ -22,5 +35,9 @@ export default defineConfig({
     url: baseURL,
     reuseExistingServer: false,
     timeout: 180_000,
+    env: {
+      DATABASE_URL: playwrightDatabaseUrl,
+      DATABASE_URL_POOLED: playwrightDatabaseUrlPooled,
+    },
   },
 });
