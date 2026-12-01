@@ -125,7 +125,7 @@ export default function SignupPage() {
         </div>
 
         <div className="rounded-[22px] border border-[#dbe6df] bg-white px-6 py-8 shadow-[0_18px_55px_rgba(24,63,46,0.10)] sm:px-10 sm:py-10">
-          <form onSubmit={handleSubmit} data-hydrated={hydrated} className="space-y-5">
+          <form method="post" onSubmit={handleSubmit} data-hydrated={hydrated} className="space-y-5">
             <div>
               <label htmlFor="signup-full-name" className="mb-2 block text-sm font-bold text-[#17382e]">
                 Full Name

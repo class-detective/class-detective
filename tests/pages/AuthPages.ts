@@ -15,6 +15,7 @@ export class LoginPage extends BasePage {
   }
 
   async login(student: Student) {
+    await expect(this.page.locator('form')).toHaveAttribute('data-hydrated', 'true');
     await this.page.getByLabel('Email', { exact: true }).fill(student.email);
     await this.page.getByLabel('Password', { exact: true }).fill(student.password);
     await this.page.getByRole('button', { name: 'Log in', exact: true }).click();
