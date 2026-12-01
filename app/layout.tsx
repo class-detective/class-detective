@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import { Suspense } from "react";
+import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
+import ServerNavbar from "@/components/ServerNavbar";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -26,12 +27,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-screen min-h-dvh flex-col">
-        {/* Navbar reads the URL (usePathname), which needs a Suspense
-            boundary on pages with a dynamic segment like /courses/[courseKey]. */}
-        <Suspense
-          fallback={<div aria-hidden="true" className="h-[81px] border-b border-white/10 bg-[#0a2d26]" />}
-        >
-          <Navbar />
+        <Suspense fallback={<Navbar awaitingServer />}>
+          <ServerNavbar />
         </Suspense>
         {children}
       </body>

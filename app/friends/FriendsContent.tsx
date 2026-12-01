@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FriendServiceError, relationshipFor, type FriendAction, type FriendLookup, type FriendSnapshot, type Student } from "./friendData";
 import { createFriendService } from "./friendService";
+import { friendRouteKey } from "./[id]/friendPlanService";
 
 const panel = "rounded-2xl border border-[#d4e2d7] bg-white p-5 shadow-sm sm:p-7";
 const primary = "disabled:cursor-not-allowed disabled:opacity-50 inline-flex items-center justify-center gap-2 rounded-xl bg-[#21833c] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#176c30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]";
@@ -270,7 +271,7 @@ export default function FriendsContent() {
             {friends.length === 0 ? <div className="mt-5"><EmptyState icon="users" title="No friends yet" description="Enter a friend code or accept a friend request to get started."/></div> : <ul className="mt-5 space-y-3">
               {friends.map((student) => (
                 <li key={student.id}>
-                  <Link href={`/friends/${encodeURIComponent(student.id)}`} aria-label={`View ${student.name}'s friend page`} className="group flex items-center justify-between gap-3 rounded-xl border border-[#d4e2d7] bg-white p-4 transition hover:border-[#a8c5ae] hover:bg-[#f5f9f5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]">
+                  <Link href={`/friends/${encodeURIComponent(friendRouteKey(student))}`} aria-label={`View ${student.name}'s friend page`} className="group flex items-center justify-between gap-3 rounded-xl border border-[#d4e2d7] bg-white p-4 transition hover:border-[#a8c5ae] hover:bg-[#f5f9f5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]">
                     <StudentIdentity student={student}/>
                     <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-[#215735]">
                       <span className="hidden sm:inline">View friend</span>
