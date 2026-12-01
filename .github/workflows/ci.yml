@@ -42,12 +42,46 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Check test database configuration
+        env:
+          PLAYWRIGHT_DATABASE_URL: ${{ secrets.PLAYWRIGHT_DATABASE_URL }}
+          PLAYWRIGHT_DATABASE_URL_POOLED: ${{ secrets.PLAYWRIGHT_DATABASE_URL_POOLED }}
+        run: |
+          for name in PLAYWRIGHT_DATABASE_URL PLAYWRIGHT_DATABASE_URL_POOLED; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is not configured in GitHub Actions secrets."
+              exit 1
+            fi
+          done
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Apply database migrations
         run: npm run db:migrate:playwright
         env:
           PLAYWRIGHT_DATABASE_URL: ${{ secrets.PLAYWRIGHT_DATABASE_URL }}
+      - name: Check pooled test database connection
+        env:
+          PLAYWRIGHT_DATABASE_URL_POOLED: ${{ secrets.PLAYWRIGHT_DATABASE_URL_POOLED }}
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const client = new pg.Client({
+            connectionString: process.env.PLAYWRIGHT_DATABASE_URL_POOLED,
+            connectionTimeoutMillis: 15000,
+            query_timeout: 15000,
+          });
+          try {
+            await client.connect();
+            await client.query('SELECT 1 FROM "User" LIMIT 1');
+            await client.query('SELECT 1 FROM "Session" LIMIT 1');
+            console.log('Pooled test database is reachable and auth tables exist.');
+          } catch {
+            console.error('::error::Unable to query the migrated authentication tables through PLAYWRIGHT_DATABASE_URL_POOLED.');
+            process.exitCode = 1;
+          } finally {
+            await client.end();
+          }
+          NODE
       - name: Run Playwright tests
         run: npm run test:e2e -- --global-timeout=900000
         env:
@@ -61,3 +95,11 @@ jobs:
           path: playwright-report/
           retention-days: 7
           if-no-files-found: warn
+      - name: Upload Playwright failure diagnostics
+        if: ${{ failure() && !cancelled() }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: playwright-test-results
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
