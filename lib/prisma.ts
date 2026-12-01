@@ -6,7 +6,8 @@ const globalForPrisma = globalThis as typeof globalThis & {
 };
 
 export function getPrismaClient(): PrismaClient {
-  if (!process.env.DATABASE_URL_POOLED) {
+  const connectionString = process.env.DATABASE_URL_POOLED;
+  if (!connectionString) {
     throw new Error(
       "DATABASE_URL_POOLED is not configured. Add your pooled Prisma Postgres connection string to .env.local."
     );
@@ -14,9 +15,7 @@ export function getPrismaClient(): PrismaClient {
 
   if (!globalForPrisma.prisma) {
     globalForPrisma.prisma = new PrismaClient({
-      adapter: new PrismaPg({
-        connectionString: process.env.DATABASE_URL_POOLED,
-      }),
+      adapter: new PrismaPg({ connectionString }),
     });
   }
 
