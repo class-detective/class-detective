@@ -27,8 +27,8 @@ interface SemesterOption {
 const SEMESTERS: SemesterOption[] = [
   { label: "Spring 2027", code: "202730" },
   { label: "Spring Extension 2027", code: "202733" },
-  { label: "Fall 2026", code: "202610" },
-  { label: "Fall Extension 2026", code: "202613" },
+  { label: "Fall 2026", code: "202710" },
+  { label: "Fall Extension 2026", code: "202713" },
   { label: "Summer 2026", code: "202640" },
   { label: "Summer Extension 2026", code: "202643" },
   { label: "Spring 2026", code: "202630" },
