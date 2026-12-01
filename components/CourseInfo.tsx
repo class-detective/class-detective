@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from "next/link";
@@ -12,8 +13,10 @@ import { formatCredits, groupSections } from "@/lib/courseSearch";
 
 type Section = ReturnType<typeof useCourses>["courses"][number];
 
-// /api/courses currently returns courses for term 202730.
+// The course detail page currently displays Spring 2027 courses at Manoa.
 const SEMESTER_LABEL = "Spring 2027";
+const TERM_CODE = "202730";
+const CAMPUS_CODE = "MAN";
 
 export default function CourseInfo({
   params,
@@ -22,15 +25,24 @@ export default function CourseInfo({
 }) {
   const { courseKey } = use(params);
   const wanted = parseCourseKey(courseKey);
-  const { courses, loading, error } = useCourses();
+
+  const { courses, loading, error } = useCourses(
+    wanted?.subject ?? "",
+    TERM_CODE,
+    CAMPUS_CODE
+  );
+
   const historyState = useEligibilityHistory();
 
   const course = useMemo(() => {
     const key = parseCourseKey(courseKey);
     if (!key) return null;
+
     return (
       groupSections(courses).find(
-        (group) => group.subject === key.subject && group.courseNumber === key.courseNumber
+        (group) =>
+          group.subject === key.subject &&
+          group.courseNumber === key.courseNumber
       ) ?? null
     );
   }, [courses, courseKey]);
@@ -58,13 +70,18 @@ export default function CourseInfo({
             {wanted
               ? `${wanted.subject} ${wanted.courseNumber} isn't offered in ${SEMESTER_LABEL}, or isn't in our course list yet.`
               : "That doesn't look like a course code."}{" "}
-            <Link href="/courses" className="font-semibold text-[#278447] hover:underline">
+            <Link
+              href="/courses"
+              className="font-semibold text-[#278447] hover:underline"
+            >
               Browse all courses
             </Link>
           </StatusMessage>
         )}
 
-        {!loading && !error && course && <CourseDetails course={course} historyState={historyState} />}
+        {!loading && !error && course && (
+          <CourseDetails course={course} historyState={historyState} />
+        )}
       </div>
     </main>
   );
@@ -78,9 +95,18 @@ function CourseDetails({
   course: ReturnType<typeof groupSections<Section>>[number];
 }) {
   // Every section of a course carries the same description.
-  const description = course.sections.find((s) => s.description?.trim())?.description ?? "";
+  const description =
+    course.sections.find((s) => s.description?.trim())?.description ?? "";
+
   const { summary, prerequisites } = splitDescription(description);
-  const eligibility = historyState.status === "signed_in" ? evaluateCourseEligibility({ ...course, description }, historyState.history) : undefined;
+
+  const eligibility =
+    historyState.status === "signed_in"
+      ? evaluateCourseEligibility(
+          { ...course, description },
+          historyState.history
+        )
+      : undefined;
 
   const attributes = uniqueBy(
     course.sections.flatMap((section) => section.attributes),
@@ -92,11 +118,16 @@ function CourseDetails({
       <header className="mt-5">
         <h1 className="text-3xl font-extrabold tracking-tight text-[#102e25] sm:text-4xl">
           {course.subject} {course.courseNumber}
-          <span className="font-bold text-[#3d5f53]"> · {course.title}</span>
+          <span className="font-bold text-[#3d5f53]">
+            {" "}· {course.title}
+          </span>
         </h1>
 
         {attributes.length > 0 && (
-          <ul className="mt-3 flex flex-wrap gap-2" aria-label="Course attributes">
+          <ul
+            className="mt-3 flex flex-wrap gap-2"
+            aria-label="Course attributes"
+          >
             {attributes.map((attribute) => (
               <li
                 key={attribute.code}
@@ -122,7 +153,9 @@ function CourseDetails({
             <InfoRow label="Semester" value={SEMESTER_LABEL} />
             <InfoRow
               label="Sections"
-              value={`${course.sections.length} ${course.sections.length === 1 ? "section" : "sections"}`}
+              value={`${course.sections.length} ${
+                course.sections.length === 1 ? "section" : "sections"
+              }`}
             />
             <InfoRow
               label="Seats open"
@@ -133,22 +166,37 @@ function CourseDetails({
 
         <Card title="Prerequisites">
           {prerequisites ? (
-            <p className="text-base leading-relaxed text-[#21443a]">{prerequisites}</p>
+            <p className="text-base leading-relaxed text-[#21443a]">
+              {prerequisites}
+            </p>
           ) : (
-            <p className="text-base text-[#557166]">No prerequisites are listed.</p>
+            <p className="text-base text-[#557166]">
+              No prerequisites are listed.
+            </p>
           )}
+
           <p className="mt-4 text-sm text-[#6b8479]">
             Course numbers without a department refer to {course.subject} courses.
           </p>
-          {eligibility && <div className="mt-4"><EligibilityIndicator result={eligibility} /></div>}
+
+          {eligibility && (
+            <div className="mt-4">
+              <EligibilityIndicator result={eligibility} />
+            </div>
+          )}
+
           <CourseEligibility state={historyState} />
         </Card>
       </div>
 
       <section aria-labelledby="sections-title" className="mt-8">
-        <h2 id="sections-title" className="text-xl font-extrabold text-[#102e25] sm:text-2xl">
+        <h2
+          id="sections-title"
+          className="text-xl font-extrabold text-[#102e25] sm:text-2xl"
+        >
           Sections
         </h2>
+
         <div className="mt-3 overflow-x-auto rounded-2xl border border-[#dbe6df] bg-white shadow-[0_6px_20px_rgba(24,63,46,0.06)]">
           <table className="w-full min-w-[720px] text-left text-sm">
             <thead className="bg-[#f7fbf8] text-xs uppercase tracking-wide text-[#6b8479]">
@@ -162,6 +210,7 @@ function CourseDetails({
                 <th className="px-4 py-3 font-semibold">Waitlist</th>
               </tr>
             </thead>
+
             <tbody className="divide-y divide-[#e4ece7] text-[#21443a]">
               {course.sections.map((section) => (
                 <tr key={section.crn || section.section}>
@@ -174,9 +223,12 @@ function CourseDetails({
                   <td className="px-4 py-3">{formatLocation(section)}</td>
                   <td className="px-4 py-3">
                     {section.seatsAvailable ?? "?"}
-                    {section.maximumEnrollment !== null && ` / ${section.maximumEnrollment}`}
+                    {section.maximumEnrollment !== null &&
+                      ` / ${section.maximumEnrollment}`}
                   </td>
-                  <td className="px-4 py-3">{section.waitlistCount ?? 0}</td>
+                  <td className="px-4 py-3">
+                    {section.waitlistCount ?? 0}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -187,10 +239,18 @@ function CourseDetails({
   );
 }
 
-function Card({ title, children }: { title: string; children: React.ReactNode }) {
+function Card({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
   return (
     <section className="rounded-2xl border border-[#dbe6df] bg-white px-6 py-5 shadow-[0_6px_20px_rgba(24,63,46,0.06)]">
-      <h2 className="mb-3 text-xl font-extrabold text-[#102e25]">{title}</h2>
+      <h2 className="mb-3 text-xl font-extrabold text-[#102e25]">
+        {title}
+      </h2>
       {children}
     </section>
   );
@@ -212,11 +272,15 @@ function Instructors({ section }: { section: Section }) {
     <>
       {section.instructors.map((person, index) => {
         const name = `${person.firstName} ${person.lastName}`.trim();
+
         return (
           <span key={`${name}-${index}`}>
             {index > 0 && ", "}
             {person.email ? (
-              <a href={`mailto:${person.email}`} className="text-[#278447] hover:underline">
+              <a
+                href={`mailto:${person.email}`}
+                className="text-[#278447] hover:underline"
+              >
                 {name}
               </a>
             ) : (
@@ -251,11 +315,18 @@ function StatusMessage({
 }
 
 function formatMeetings(section: Section): string {
-  const meetings = section.meetings.filter((meeting) => meeting.days || meeting.startTime);
+  const meetings = section.meetings.filter(
+    (meeting) => meeting.days || meeting.startTime
+  );
+
   if (meetings.length === 0) return "TBA";
+
   return meetings
     .map((meeting) =>
-      [meeting.days, meeting.startTime && `${meeting.startTime}–${meeting.endTime}`]
+      [
+        meeting.days,
+        meeting.startTime && `${meeting.startTime}–${meeting.endTime}`,
+      ]
         .filter(Boolean)
         .join(" ")
     )
@@ -264,16 +335,22 @@ function formatMeetings(section: Section): string {
 
 function formatLocation(section: Section): string {
   const places = section.meetings
-    .map((meeting) => [meeting.building, meeting.room].filter(Boolean).join(" "))
+    .map((meeting) =>
+      [meeting.building, meeting.room].filter(Boolean).join(" ")
+    )
     .filter(Boolean);
+
   return places.length > 0 ? [...new Set(places)].join("; ") : "TBA";
 }
 
 function uniqueBy<T>(items: T[], key: (item: T) => string): T[] {
   const seen = new Set<string>();
+
   return items.filter((item) => {
     const k = key(item);
+
     if (!k || seen.has(k)) return false;
+
     seen.add(k);
     return true;
   });

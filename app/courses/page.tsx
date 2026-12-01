@@ -1,8 +1,9 @@
+
 "use client";
 
 import Image from "next/image";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import useCourses from "@/components/useCourses";
 import useEligibilityHistory from "@/components/useEligibilityHistory";
 import CourseEligibility from "@/components/CourseEligibility";
@@ -18,17 +19,155 @@ import {
 
 type Section = ReturnType<typeof useCourses>["courses"][number];
 
-// /api/courses currently returns ICS courses for term 202730.
-const SEMESTER_LABEL = "Spring 2027";
-const DEPARTMENT_LABEL = "ICS";
+interface SemesterOption {
+  label: string;
+  code: string;
+}
+
+const SEMESTERS: SemesterOption[] = [
+  { label: "Spring 2027", code: "202730" },
+  { label: "Spring Extension 2027", code: "202733" },
+  { label: "Fall 2026", code: "202710" },
+  { label: "Fall Extension 2026", code: "202713" },
+  { label: "Summer 2026", code: "202640" },
+  { label: "Summer Extension 2026", code: "202643" },
+  { label: "Spring 2026", code: "202630" },
+  { label: "Spring Extension 2026", code: "202633" },
+];
+
+const CAMPUSES = [
+  { code: "HAW", name: "Hawaii Community College" },
+  { code: "HON", name: "Honolulu Community College" },
+  { code: "KAP", name: "Kapiolani Community College" },
+  { code: "KAU", name: "Kauai Community College" },
+  { code: "LEE", name: "Leeward Community College" },
+  { code: "HIL", name: "University of Hawaii at Hilo" },
+  { code: "MAN", name: "University of Hawaii at Manoa" },
+  { code: "MAU", name: "University of Hawaii Maui College" },
+  { code: "WOA", name: "University of Hawaii - West Oahu" },
+  { code: "WIN", name: "Windward Community College" },
+] as const;
+
+const DEFAULT_SUBJECT = "ICS";
+const DEFAULT_TERM_CODE = "202730";
+const DEFAULT_CAMPUS = "MAN";
 
 export default function CoursesPage() {
-  const { courses, loading, error } = useCourses();
   const historyState = useEligibilityHistory();
+
+  // Semester and campus state
+  const [selectedTermCode, setSelectedTermCode] =
+    useState(DEFAULT_TERM_CODE);
+  const [selectedCampus, setSelectedCampus] =
+    useState(DEFAULT_CAMPUS);
+
+  const selectedSemester =
+    SEMESTERS.find(
+      (semester) => semester.code === selectedTermCode
+    ) ?? SEMESTERS[0];
+
+  const selectedCampusName =
+    CAMPUSES.find(
+      (campus) => campus.code === selectedCampus
+    )?.name ?? selectedCampus;
+
+  // Subject dropdown state
+  const [selectedSubject, setSelectedSubject] =
+    useState(DEFAULT_SUBJECT);
+  const [subjectCodes, setSubjectCodes] = useState<string[]>([]);
+  const [subjectSearch, setSubjectSearch] = useState("");
+  const [subjectDropdownOpen, setSubjectDropdownOpen] =
+    useState(false);
+  const [subjectsLoading, setSubjectsLoading] = useState(true);
+  const [subjectsError, setSubjectsError] = useState(false);
+
+  // Fetch courses for the selected department, semester, and campus
+  const { courses, loading, error } = useCourses(
+    selectedSubject,
+    selectedTermCode,
+    selectedCampus
+  );
+
   const [query, setQuery] = useState("");
   const [openKey, setOpenKey] = useState<string | null>(null);
 
-  const allCourses = useMemo(() => groupSections(courses), [courses]);
+  // Fetch available departments whenever the semester or campus changes
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function fetchSubjects() {
+      setSubjectsLoading(true);
+      setSubjectsError(false);
+
+      try {
+        const params = new URLSearchParams({
+          termCode: selectedTermCode,
+          campusCode: selectedCampus,
+        });
+
+        const response = await fetch(
+          `/api/subjects?${params.toString()}`,
+          { signal: controller.signal }
+        );
+
+        if (!response.ok) {
+          throw new Error(
+            `Failed to fetch subjects: ${response.status}`
+          );
+        }
+
+        const data: unknown = await response.json();
+
+        if (
+          !Array.isArray(data) ||
+          !data.every((subject) => typeof subject === "string")
+        ) {
+          throw new Error("Unexpected subject list format");
+        }
+
+        const subjects = data as string[];
+
+        setSubjectCodes(subjects);
+
+        // Keep the current department even if it has no classes
+        // at the newly selected campus or semester.
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          error.name === "AbortError"
+        ) {
+          return;
+        }
+
+        console.error("Error loading subjects:", error);
+        setSubjectsError(true);
+        setSubjectCodes([]);
+      } finally {
+        if (!controller.signal.aborted) {
+          setSubjectsLoading(false);
+        }
+      }
+    }
+
+    fetchSubjects();
+
+    return () => controller.abort();
+  }, [selectedTermCode, selectedCampus]);
+
+  // Filter subjects based on dropdown search
+  const filteredSubjects = useMemo(() => {
+    return subjectCodes.filter((subject) =>
+      subject
+        .toLowerCase()
+        .includes(subjectSearch.trim().toLowerCase())
+    );
+  }, [subjectCodes, subjectSearch]);
+
+  // Group and search courses
+  const allCourses = useMemo(
+    () => groupSections(courses),
+    [courses]
+  );
   const eligibilityByCourse = useMemo(() => {
     if (historyState.status !== "signed_in") return new Map<string, EligibilityResult>();
     const history = historyState.history;
@@ -43,6 +182,24 @@ export default function CoursesPage() {
     [allCourses, query]
   );
 
+  // Handle semester changes
+  function handleSemesterChange(termCode: string) {
+    setSelectedTermCode(termCode);
+    setSubjectDropdownOpen(false);
+    setSubjectSearch("");
+    setQuery("");
+    setOpenKey(null);
+  }
+
+  // Handle campus changes
+  function handleCampusChange(campusCode: string) {
+    setSelectedCampus(campusCode);
+    setSubjectDropdownOpen(false);
+    setSubjectSearch("");
+    setQuery("");
+    setOpenKey(null);
+  }
+
   return (
     <main className="w-full flex-1 bg-[#f0f6f1] px-5 py-10 text-[#16362e] sm:px-8 lg:px-12 lg:py-14">
       <div className="mx-auto w-full max-w-5xl">
@@ -50,8 +207,10 @@ export default function CoursesPage() {
           <h1 className="text-3xl font-extrabold tracking-tight text-[#102e25] sm:text-4xl">
             Browse Courses
           </h1>
+
           <p className="mt-2 text-base text-[#557166] sm:text-lg">
-            Search {DEPARTMENT_LABEL} courses offered in {SEMESTER_LABEL}.
+            Search {selectedSubject} courses offered at{" "}
+            {selectedCampusName} in {selectedSemester.label}.
           </p>
           <CourseEligibility state={historyState} />
         </header>
@@ -61,6 +220,7 @@ export default function CoursesPage() {
           <label htmlFor="course-search" className="sr-only">
             Search by course code or name
           </label>
+
           <div className="relative">
             <Image
               src="/images/features/search.png"
@@ -69,6 +229,7 @@ export default function CoursesPage() {
               height={22}
               className="pointer-events-none absolute left-4 top-1/2 h-[22px] w-[22px] -translate-y-1/2 opacity-55"
             />
+
             <input
               id="course-search"
               type="search"
@@ -81,12 +242,167 @@ export default function CoursesPage() {
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-            <span className="rounded-full border border-[#cfddd4] bg-white px-3 py-1 font-semibold text-[#2c5246]">
-              Department: {DEPARTMENT_LABEL}
-            </span>
-            <span className="rounded-full border border-[#cfddd4] bg-white px-3 py-1 font-semibold text-[#2c5246]">
-              Semester: {SEMESTER_LABEL}
-            </span>
+            {/* Department Dropdown */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setSubjectDropdownOpen((open) => !open);
+                  setSubjectSearch("");
+                }}
+                aria-expanded={subjectDropdownOpen}
+                aria-haspopup="listbox"
+                className="flex items-center gap-2 rounded-full border border-[#cfddd4] bg-white px-4 py-2 font-semibold text-[#2c5246] transition-colors hover:bg-[#f7fbf8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#278447]"
+              >
+                Department: {selectedSubject}
+
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 20 20"
+                  className={`h-4 w-4 fill-current transition-transform ${
+                    subjectDropdownOpen ? "rotate-180" : ""
+                  }`}
+                >
+                  <path d="M5.3 7.3a1 1 0 0 1 1.4 0L10 10.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 0 1 0-1.4Z" />
+                </svg>
+              </button>
+
+              {subjectDropdownOpen && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Close department dropdown"
+                    className="fixed inset-0 z-10 cursor-default"
+                    onClick={() => setSubjectDropdownOpen(false)}
+                  />
+
+                  <div className="absolute left-0 top-full z-20 mt-2 w-64 overflow-hidden rounded-xl border border-[#cfddd4] bg-white shadow-lg">
+                    <div className="border-b border-[#e4ece7] p-2">
+                      <label
+                        htmlFor="subject-search"
+                        className="sr-only"
+                      >
+                        Search subject codes
+                      </label>
+
+                      <input
+                        id="subject-search"
+                        type="search"
+                        value={subjectSearch}
+                        onChange={(event) =>
+                          setSubjectSearch(event.target.value)
+                        }
+                        placeholder="Search subjects..."
+                        autoComplete="off"
+                        autoFocus
+                        className="w-full rounded-lg border border-[#dbe6df] px-3 py-2.5 text-sm text-[#17382e] outline-none placeholder:text-[#82968c] focus:border-[#278447] focus:ring-2 focus:ring-[#278447]/20"
+                      />
+                    </div>
+
+                    <div
+                      role="listbox"
+                      aria-label="Available departments"
+                      className="max-h-60 overflow-y-auto p-1"
+                    >
+                      {subjectsLoading ? (
+                        <p className="px-3 py-4 text-center text-sm text-[#82968c]">
+                          Loading subjects...
+                        </p>
+                      ) : subjectsError ? (
+                        <p className="px-3 py-4 text-center text-sm text-[#8a3b2e]">
+                          Could not load subjects.
+                        </p>
+                      ) : filteredSubjects.length > 0 ? (
+                        filteredSubjects.map((subject) => (
+                          <button
+                            key={subject}
+                            type="button"
+                            role="option"
+                            aria-selected={selectedSubject === subject}
+                            onClick={() => {
+                              setSelectedSubject(subject);
+                              setSubjectDropdownOpen(false);
+                              setSubjectSearch("");
+                              setOpenKey(null);
+                              setQuery("");
+                            }}
+                            className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition-colors hover:bg-[#f0f6f1] ${
+                              selectedSubject === subject
+                                ? "bg-[#e3f6df] font-bold text-[#1f6b37]"
+                                : "text-[#2c5246]"
+                            }`}
+                          >
+                            {subject}
+
+                            {selectedSubject === subject && (
+                              <svg
+                                aria-hidden="true"
+                                viewBox="0 0 20 20"
+                                className="h-4 w-4 fill-current"
+                              >
+                                <path
+                                  fillRule="evenodd"
+                                  d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z"
+                                  clipRule="evenodd"
+                                />
+                              </svg>
+                            )}
+                          </button>
+                        ))
+                      ) : (
+                        <p className="px-3 py-4 text-center text-sm text-[#82968c]">
+                          No subjects found.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Campus Dropdown */}
+            <label htmlFor="campus-select" className="sr-only">
+              Select campus
+            </label>
+
+            <select
+              id="campus-select"
+              value={selectedCampus}
+              onChange={(event) =>
+                handleCampusChange(event.target.value)
+              }
+              className="max-w-full cursor-pointer rounded-full border border-[#cfddd4] bg-white px-3 py-2 font-semibold text-[#2c5246] outline-none transition-colors hover:bg-[#f7fbf8] focus:border-[#278447] focus:ring-2 focus:ring-[#278447]/20"
+            >
+              {CAMPUSES.map((campus) => (
+                <option key={campus.code} value={campus.code}>
+                  {campus.name}
+                </option>
+              ))}
+            </select>
+
+            {/* Semester Dropdown */}
+            <label htmlFor="semester-select" className="sr-only">
+              Select semester
+            </label>
+
+            <select
+              id="semester-select"
+              value={selectedTermCode}
+              onChange={(event) =>
+                handleSemesterChange(event.target.value)
+              }
+              className="max-w-full cursor-pointer rounded-full border border-[#cfddd4] bg-white px-3 py-2 font-semibold text-[#2c5246] outline-none transition-colors hover:bg-[#f7fbf8] focus:border-[#278447] focus:ring-2 focus:ring-[#278447]/20"
+            >
+              {SEMESTERS.map((semester) => (
+                <option
+                  key={semester.code}
+                  value={semester.code}
+                >
+                  {semester.label}
+                </option>
+              ))}
+            </select>
+
             {!loading && !error && (
               <span className="ml-auto text-[#557166]" aria-live="polite">
                 {results.length} of {allCourses.length} courses
@@ -101,14 +417,15 @@ export default function CoursesPage() {
 
           {!loading && error && (
             <StatusMessage tone="error">
-              We couldn&apos;t load courses right now. Please try again in a moment.
+              We couldn&apos;t load courses right now. Please try again in a
+              moment.
             </StatusMessage>
           )}
 
           {!loading && !error && results.length === 0 && (
             <StatusMessage>
               {allCourses.length === 0
-                ? "No courses are listed for this semester yet."
+                ? `No ${selectedSubject} classes are listed at ${selectedCampusName} for ${selectedSemester.label}.`
                 : `No courses match "${query.trim()}".`}
             </StatusMessage>
           )}
@@ -122,7 +439,9 @@ export default function CoursesPage() {
                   eligibility={eligibilityByCourse.get(course.key)}
                   open={openKey === course.key}
                   onToggle={() =>
-                    setOpenKey((current) => (current === course.key ? null : course.key))
+                    setOpenKey((current) =>
+                      current === course.key ? null : course.key
+                    )
                   }
                 />
               ))}
@@ -161,6 +480,7 @@ function CourseRow({
           <p className="text-lg font-extrabold text-[#102e25] sm:text-xl">
             {course.subject} {course.courseNumber}
           </p>
+
           <p className="truncate text-sm font-medium text-[#3d5f53] sm:text-base">
             {course.title}
           </p>
@@ -169,9 +489,11 @@ function CourseRow({
         <div className="flex w-full items-center gap-4 text-sm text-[#557166] sm:w-auto">
           {eligibility && <EligibilityIndicator result={eligibility} />}
           <span>{formatCredits(course.credits)}</span>
+
           <span>
             {sectionCount} {sectionCount === 1 ? "section" : "sections"}
           </span>
+
           <span
             className={`rounded-full px-3 py-1 font-semibold ${
               course.seatsOpen > 0
@@ -179,12 +501,17 @@ function CourseRow({
                 : "bg-[#f3e9e7] text-[#8a3b2e]"
             }`}
           >
-            {course.seatsOpen > 0 ? `${course.seatsOpen} seats open` : "Full"}
+            {course.seatsOpen > 0
+              ? `${course.seatsOpen} seats open`
+              : "Full"}
           </span>
+
           <svg
             aria-hidden="true"
             viewBox="0 0 20 20"
-            className={`ml-auto h-5 w-5 shrink-0 sm:ml-0 fill-current transition-transform ${open ? "rotate-180" : ""}`}
+            className={`ml-auto h-5 w-5 shrink-0 fill-current transition-transform sm:ml-0 ${
+              open ? "rotate-180" : ""
+            }`}
           >
             <path d="M5.3 7.3a1 1 0 0 1 1.4 0L10 10.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 0 1 0-1.4Z" />
           </svg>
@@ -192,8 +519,12 @@ function CourseRow({
       </button>
 
       {open && (
-        <div id={panelId} className="border-t border-[#e4ece7] bg-[#fbfdfb] px-5 py-4 sm:px-6">
+        <div
+          id={panelId}
+          className="border-t border-[#e4ece7] bg-[#fbfdfb] px-5 py-4 sm:px-6"
+        >
           <SectionTable sections={course.sections} />
+
           <Link
             href={courseHref(course.subject, course.courseNumber)}
             className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#123f35] px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#0b3029] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#278447]"
@@ -219,6 +550,7 @@ function SectionTable({ sections }: { sections: Section[] }) {
             <th className="py-2 font-semibold">Seats</th>
           </tr>
         </thead>
+
         <tbody className="divide-y divide-[#e4ece7] text-[#21443a]">
           {sections.map((section) => (
             <tr key={section.crn || section.section}>
@@ -228,7 +560,8 @@ function SectionTable({ sections }: { sections: Section[] }) {
               <td className="py-2 pr-4">{formatMeetings(section)}</td>
               <td className="py-2">
                 {section.seatsAvailable ?? "?"}
-                {section.maximumEnrollment !== null && ` / ${section.maximumEnrollment}`}
+                {section.maximumEnrollment !== null &&
+                  ` / ${section.maximumEnrollment}`}
               </td>
             </tr>
           ))}
@@ -261,17 +594,25 @@ function StatusMessage({
 
 function formatInstructors(section: Section): string {
   if (section.instructors.length === 0) return "TBA";
+
   return section.instructors
     .map((person) => `${person.firstName} ${person.lastName}`.trim())
     .join(", ");
 }
 
 function formatMeetings(section: Section): string {
-  const meetings = section.meetings.filter((meeting) => meeting.days || meeting.startTime);
+  const meetings = section.meetings.filter(
+    (meeting) => meeting.days || meeting.startTime
+  );
+
   if (meetings.length === 0) return "TBA";
+
   return meetings
     .map((meeting) =>
-      [meeting.days, meeting.startTime && `${meeting.startTime}–${meeting.endTime}`]
+      [
+        meeting.days,
+        meeting.startTime && `${meeting.startTime}-${meeting.endTime}`,
+      ]
         .filter(Boolean)
         .join(" ")
     )
