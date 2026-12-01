@@ -26,6 +26,9 @@ export class PlannerPage extends BasePage {
     await semester.getByRole('button', { name: 'Add ICS 314, CRN 12345', exact: true }).click();
     const planned = semester.getByRole('button', { name: 'Show planned information for ICS 314', exact: true });
     await expect(planned).toBeVisible();
+    await expect(this.page.getByText('All changes saved', { exact: true })).toBeVisible();
+    await this.page.reload();
+    await expect(planned).toBeVisible();
     await planned.click();
     await semester.getByRole('button', { name: `Remove ICS 314 from Spring ${plannedYear}`, exact: true }).click();
     await this.page.getByRole('dialog').getByRole('button', { name: 'Remove Course', exact: true }).click();

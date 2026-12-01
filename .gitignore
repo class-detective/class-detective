@@ -45,6 +45,7 @@ dist/
 .env
 
 /src/generated/prisma
+/lib/generated/prisma
 
 /playwright-report/
 /test-results/

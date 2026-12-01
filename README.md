@@ -28,6 +28,16 @@ The signup form requires an email address and a password between 8 and 128 chara
 
 The login form verifies those hashes, creates a random seven-day HTTP-only session cookie, and redirects successful sign-ins to the home page. Session records are stored in `.data/sessions/` and are revoked when the user logs out.
 
+## Course plan storage
+
+Course plans are stored in PostgreSQL through Prisma, with one `CoursePlan` record per account. Set both `DATABASE_URL` (direct connection for migrations) and `DATABASE_URL_POOLED` (runtime connection) in `.env.local` or `.env`, then apply the checked-in migration with:
+
+```bash
+npm run db:deploy
+```
+
+Prisma loads `.env.local` and `.env` for CLI commands, and the generated Prisma client is refreshed before development and production builds. Course-plan records reference the Prisma-backed `User` model, so deploy the account migrations from PR #78 before this course-plan migration. Planner reads and writes require the migrations to be applied.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

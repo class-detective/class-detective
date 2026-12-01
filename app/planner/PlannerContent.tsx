@@ -12,6 +12,7 @@ import useEligibilityHistory from "@/components/useEligibilityHistory";
 import CourseEligibility from "@/components/CourseEligibility";
 import { evaluatePlannedCourseEligibility, unavailableHistory, type EligibilityHistory } from "@/lib/eligibilityService";
 import { assignCourseColors, getCourseColorIndex, isCourseColorIndex } from "./courseColors";
+import { isSemesterPlanList } from "./planValidation";
 
 const terms: Term[] = ["Spring", "Summer", "Fall"];
 const inputClass = "w-full rounded-lg border border-[#dce9df] bg-white px-3 py-2.5 text-sm text-[#102e25] outline-none focus:border-[#236a3c] focus:ring-2 focus:ring-[#236a3c]/20";
@@ -169,10 +170,6 @@ function RemovalDialog({ request, onCancel, onConfirm }: { request: RemovalReque
     </dialog>
   );
 }
-
-type PlannerContentProps = {
-  initialPlan?: SemesterPlan[];
-};
 
 type SemesterCardProps = {
   semester: SemesterPlan;
@@ -525,10 +522,20 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
   );
 }
 
-export default function PlannerContent({ initialPlan = [] }: PlannerContentProps) {
+export default function PlannerContent() {
   const historyState = useEligibilityHistory();
   const history = historyState.status === "signed_in" ? historyState.history : unavailableHistory;
-  const [semesters, setSemesters] = useState<SemesterPlan[]>(() => sortSemesters(initialPlan.map((semester) => ({ ...semester, courses: assignCourseColors(semester.courses) }))));
+  const [semesters, setSemesters] = useState<SemesterPlan[]>([]);
+  const [planReady, setPlanReady] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [saveStatus, setSaveStatus] = useState<"saved" | "saving" | "error">("saved");
+  const [saveError, setSaveError] = useState("");
+  const [saveAttempt, setSaveAttempt] = useState(0);
+  const [persistedSnapshot, setPersistedSnapshot] = useState("");
+  const latestPlanRef = useRef<SemesterPlan[]>([]);
+  const lastSavedPlanRef = useRef("");
+  const saveInProgressRef = useRef(false);
   const [undo, setUndo] = useState<{ plan: SemesterPlan[]; label: string } | null>(null);
   const [pendingRemoval, setPendingRemoval] = useState<RemovalRequest | null>(null);
   const [term, setTerm] = useState<Term>("Spring");
@@ -537,6 +544,116 @@ export default function PlannerContent({ initialPlan = [] }: PlannerContentProps
   const totalCourses = semesters.reduce((total, semester) => total + semester.courses.length, 0);
   const totalCredits = semesters.reduce((total, semester) => total + sumCredits(semester.courses), 0);
   const hasEstimates = semesters.some((semester) => semester.courses.some((course) => course.status === "provisional"));
+  const planHasUnsavedChanges = planReady && JSON.stringify(semesters) !== persistedSnapshot;
+
+  useEffect(() => {
+    let active = true;
+
+    void fetch("/api/planner", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error(response.status === 401 ? "Your session has expired. Sign in again." : "Unable to load your course plan. Please try again.");
+        }
+
+        const payload: unknown = await response.json();
+        if (
+          typeof payload !== "object" ||
+          payload === null ||
+          !("semesters" in payload) ||
+          !isSemesterPlanList(payload.semesters)
+        ) {
+          throw new Error("Your saved course plan has an invalid format.");
+        }
+
+        if (!active) return;
+        const loadedPlan = sortSemesters(payload.semesters.map((semester) => ({
+          ...semester,
+          courses: assignCourseColors(semester.courses),
+        })));
+        latestPlanRef.current = loadedPlan;
+        lastSavedPlanRef.current = JSON.stringify(loadedPlan);
+        setPersistedSnapshot(lastSavedPlanRef.current);
+        setSemesters(loadedPlan);
+        setSaveStatus("saved");
+        setPlanReady(true);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setLoadError(error instanceof Error ? error.message : "Unable to load your course plan. Please try again.");
+      });
+
+    return () => { active = false; };
+  }, [loadAttempt]);
+
+  useEffect(() => {
+    latestPlanRef.current = semesters;
+  }, [semesters]);
+
+  useEffect(() => {
+    if (!planReady) return;
+
+    const snapshot = JSON.stringify(semesters);
+    if (snapshot === lastSavedPlanRef.current) return;
+
+    const timer = window.setTimeout(() => {
+      if (saveInProgressRef.current) return;
+      saveInProgressRef.current = true;
+      setSaveStatus("saving");
+      setSaveError("");
+
+      void (async () => {
+        let pendingPlan = semesters;
+        let pendingSnapshot = snapshot;
+        try {
+          while (pendingSnapshot !== lastSavedPlanRef.current) {
+            const response = await fetch("/api/planner", {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ semesters: pendingPlan }),
+            });
+
+            if (!response.ok) {
+              throw new Error(response.status === 401 ? "Your session has expired. Sign in again." : "Unable to save your course plan. Please try again.");
+            }
+
+            lastSavedPlanRef.current = pendingSnapshot;
+            setPersistedSnapshot(pendingSnapshot);
+            pendingPlan = latestPlanRef.current;
+            pendingSnapshot = JSON.stringify(pendingPlan);
+          }
+          setSaveStatus("saved");
+        } catch (error) {
+          setSaveStatus("error");
+          setSaveError(error instanceof Error ? error.message : "Unable to save your course plan. Please try again.");
+        } finally {
+          saveInProgressRef.current = false;
+          if (JSON.stringify(latestPlanRef.current) !== lastSavedPlanRef.current) {
+            setSaveAttempt((attempt) => attempt + 1);
+          }
+        }
+      })();
+    }, 400);
+
+    return () => window.clearTimeout(timer);
+  }, [semesters, planReady, saveAttempt]);
+
+  if (!planReady) {
+    return (
+      <main className="w-full flex-1 bg-[#f0f6f1] text-[#102e25]">
+        <section className="mx-auto w-full max-w-[1440px] px-6 py-12 sm:px-8 lg:px-16">
+          <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">Course Planner</h1>
+          {loadError ? (
+            <div className="mt-5 rounded-xl border border-[#e5c4c4] bg-white p-5 text-sm text-[#a33d3d]">
+              <p role="alert">{loadError}</p>
+              <button type="button" onClick={() => { setLoadError(""); setLoadAttempt((attempt) => attempt + 1); }} className="mt-3 font-bold underline">Retry</button>
+            </div>
+          ) : (
+            <p role="status" className="mt-5 text-sm text-[#516f62]">Loading your course plan...</p>
+          )}
+        </section>
+      </main>
+    );
+  }
 
   function addSemester(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -657,6 +774,18 @@ export default function PlannerContent({ initialPlan = [] }: PlannerContentProps
 
         <div className="mt-8 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-2xl font-extrabold tracking-tight">Your Plan</h2>
+          <div className="flex items-center gap-3 text-sm text-[#516f62]">
+            {saveStatus === "saving" || planHasUnsavedChanges ? (
+              <p role="status">Saving...</p>
+            ) : saveStatus === "error" ? (
+              <>
+                <p role="alert">{saveError}</p>
+                <button type="button" onClick={() => setSaveAttempt((attempt) => attempt + 1)} className="font-bold text-[#236a3c] underline">Retry</button>
+              </>
+            ) : (
+              <p role="status">All changes saved</p>
+            )}
+          </div>
         </div>
         {undo && (
           <div className="mt-4 flex items-center justify-between gap-4 rounded-lg border border-[#dce9df] bg-white p-4 text-sm">
