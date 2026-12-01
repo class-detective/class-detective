@@ -41,6 +41,12 @@ test.describe('signed-in workflows', () => {
     await upload.removeTranscript();
   });
 
+  test('transcript upload converts a fictional PDF', async ({ page }) => {
+    const upload = new UploadPage(page);
+    await upload.goto();
+    await upload.uploadPdfTranscript();
+  });
+
   test('friends form reports invalid codes and unavailable lookup', async ({ page }) => {
     const friends = new FriendsPage(page);
     await friends.goto();

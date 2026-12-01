@@ -1,0 +1,381 @@
+{
+  "schemaVersion": "1.0",
+  "student": {
+    "firstName": "Jane",
+    "lastName": "Sample",
+    "studentId": "00012345"
+  },
+  "institution": "Sample University",
+  "courses": [
+    {
+      "term": "Fall 2022",
+      "subject": "ENG",
+      "courseNumber": "100",
+      "title": "Composition I",
+      "level": "UG",
+      "credits": 3,
+      "grade": "A-",
+      "status": "completed"
+    },
+    {
+      "term": "Fall 2022",
+      "subject": "HIST",
+      "courseNumber": "151",
+      "title": "World History to 1500",
+      "level": "UG",
+      "credits": 3,
+      "grade": "B+",
+      "status": "completed"
+    },
+    {
+      "term": "Fall 2022",
+      "subject": "HWST",
+      "courseNumber": "107",
+      "title": "Hawaii: Center of the Pacific",
+      "level": "UG",
+      "credits": 3,
+      "grade": "A",
+      "status": "completed"
+    },
+    {
+      "term": "Fall 2022",
+      "subject": "ICS",
+      "courseNumber": "101",
+      "title": "Digital Tools for the Information World",
+      "level": "UG",
+      "credits": 3,
+      "grade": "A",
+      "status": "completed"
+    },
+    {
+      "term": "Fall 2022",
+      "subject": "MATH",
+      "courseNumber": "215",
+      "title": "Applied Calculus I",
+      "level": "UG",
+      "credits": 4,
+      "grade": "B",
+      "status": "completed"
+    },
+    {
+      "term": "Spring 2023",
+      "subject": "BIOL",
+      "courseNumber": "171",
+      "title": "Introduction to Biology I",
+      "level": "UG",
+      "credits": 0,
+      "grade": "W",
+      "status": "completed"
+    },
+    {
+      "term": "Spring 2023",
+      "subject": "ICS",
+      "courseNumber": "111",
+      "title": "Intro to Computer Science I",
+      "level": "UG",
+      "credits": 4,
+      "grade": "A",
+      "status": "completed"
+    },
+    {
+      "term": "Spring 2023",
+      "subject": "MATH",
+      "courseNumber": "216",
+      "title": "Applied Calculus II",
+      "level": "UG",
+      "credits": 4,
+      "grade": "B-",
+      "status": "completed"
+    },
+    {
+      "term": "Spring 2023",
+      "subject": "PHYS",
+      "courseNumber": "151",
+      "title": "College Physics I",
+      "level": "UG",
+      "credits": 3,
+      "grade": "C+",
+      "status": "completed"
+    },
+    {
+      "term": "Spring 2023",
+      "subject": "SP",
+      "courseNumber": "151",
+      "title": "Personal & Public Speech",
+      "level": "UG",
+      "credits": 3,
+      "grade": "B+",
+      "status": "completed"
+    },
+    {
+      "term": "Summer 2023",
+      "subject": "MUS",
+      "courseNumber": "107",
+      "title": "Music in World Cultures",
+      "level": "UG",
+      "credits": 3,
+      "grade": "CR",
+      "status": "completed"
+    },
+    {
+      "term": "Fall 2023",
+      "subject": "ANTH",
+      "courseNumber": "152",
+      "title": "Culture and Humanity",
+      "level": "UG",
+      "credits": 3,
+      "grade": "A-",
+      "status": "completed"
+    },
+    {
+      "term": "Fall 2023",
+      "subject": "ICS",
+      "courseNumber": "141",
+      "title": "Discrete Mathematics for CS I",
+      "level": "UG",
+      "credits": 3,
+      "grade": "B",
+      "status": "completed"
+    },
+    {
+      "term": "Fall 2023",
+      "subject": "ICS",
+      "courseNumber": "211",
+      "title": "Intro to Computer Science II",
+      "level": "UG",
+      "credits": 0,
+      "grade": "F",
+      "status": "completed"
+    },
+    {
+      "term": "Fall 2023",
+      "subject": "PHYS",
+      "courseNumber": "151L",
+      "title": "College Physics I Lab",
+      "level": "UG",
+      "credits": 1,
+      "grade": "A",
+      "status": "completed"
+    },
+    {
+      "term": "Spring 2024",
+      "subject": "ART",
+      "courseNumber": "113",
+      "title": "Introduction to Drawing",
+      "level": "UG",
+      "credits": 0,
+      "grade": "NC",
+      "status": "completed"
+    },
+    {
+      "term": "Spring 2024",
+      "subject": "ECON",
+      "courseNumber": "130",
+      "title": "Principles of Microeconomics",
+      "level": "UG",
+      "credits": 3,
+      "grade": "B",
+      "status": "completed"
+    },
+    {
+      "term": "Spring 2024",
+      "subject": "ICS",
+      "courseNumber": "211",
+      "title": "Intro to Computer Science II",
+      "level": "UG",
+      "credits": 4,
+      "grade": "B",
+      "status": "completed"
+    },
+    {
+      "term": "Spring 2024",
+      "subject": "ICS",
+      "courseNumber": "241",
+      "title": "Discrete Mathematics for CS II",
+      "level": "UG",
+      "credits": 3,
+      "grade": "C+",
+      "status": "completed"
+    },
+    {
+      "term": "Fall 2024",
+      "subject": "ICS",
+      "courseNumber": "212",
+      "title": "Program Structure",
+      "level": "UG",
+      "credits": 3,
+      "grade": "B+",
+      "status": "completed"
+    },
+    {
+      "term": "Fall 2024",
+      "subject": "ICS",
+      "courseNumber": "311",
+      "title": "Algorithms",
+      "level": "UG",
+      "credits": 4,
+      "grade": "B-",
+      "status": "completed"
+    },
+    {
+      "term": "Fall 2024",
+      "subject": "LING",
+      "courseNumber": "102",
+      "title": "Intro to the Study of Language",
+      "level": "UG",
+      "credits": 3,
+      "grade": "A-",
+      "status": "completed"
+    },
+    {
+      "term": "Fall 2024",
+      "subject": "PHIL",
+      "courseNumber": "110",
+      "title": "Introduction to Deductive Logic",
+      "level": "UG",
+      "credits": 3,
+      "grade": "A",
+      "status": "completed"
+    },
+    {
+      "term": "Spring 2025",
+      "subject": "ICS",
+      "courseNumber": "314",
+      "title": "Software Engineering I",
+      "level": "UG",
+      "credits": 3,
+      "grade": "A-",
+      "status": "completed"
+    },
+    {
+      "term": "Spring 2025",
+      "subject": "ICS",
+      "courseNumber": "321",
+      "title": "Data Storage and Management",
+      "level": "UG",
+      "credits": 3,
+      "grade": "B+",
+      "status": "completed"
+    },
+    {
+      "term": "Spring 2025",
+      "subject": "ICS",
+      "courseNumber": "332",
+      "title": "Operating Systems",
+      "level": "UG",
+      "credits": 3,
+      "grade": "B",
+      "status": "completed"
+    },
+    {
+      "term": "Spring 2025",
+      "subject": "MATH",
+      "courseNumber": "307",
+      "title": "Linear Algebra and Differential Equations",
+      "level": "UG",
+      "credits": 3,
+      "grade": "C",
+      "status": "completed"
+    },
+    {
+      "term": "Summer 2025",
+      "subject": "ICS",
+      "courseNumber": "390",
+      "title": "Computing Ethics",
+      "level": "UG",
+      "credits": 3,
+      "grade": "A",
+      "status": "completed"
+    },
+    {
+      "term": "Fall 2025",
+      "subject": "ICS",
+      "courseNumber": "312",
+      "title": "Machine-Level and Systems Programming",
+      "level": "UG",
+      "credits": 3,
+      "grade": "B-",
+      "status": "completed"
+    },
+    {
+      "term": "Fall 2025",
+      "subject": "ICS",
+      "courseNumber": "313",
+      "title": "Programming Language Theory",
+      "level": "UG",
+      "credits": 3,
+      "grade": "B",
+      "status": "completed"
+    },
+    {
+      "term": "Fall 2025",
+      "subject": "ICS",
+      "courseNumber": "355",
+      "title": "Security and Trust I",
+      "level": "UG",
+      "credits": 3,
+      "grade": "A-",
+      "status": "completed"
+    },
+    {
+      "term": "Fall 2025",
+      "subject": "ICS",
+      "courseNumber": "361",
+      "title": "Introduction to Artificial Intelligence Programming",
+      "level": "UG",
+      "credits": 3,
+      "grade": "B+",
+      "status": "completed"
+    },
+    {
+      "term": "Spring 2026",
+      "subject": "ICS",
+      "courseNumber": "414",
+      "title": "Software Engineering II",
+      "level": "UG",
+      "credits": 3,
+      "grade": "A",
+      "status": "completed"
+    },
+    {
+      "term": "Spring 2026",
+      "subject": "ICS",
+      "courseNumber": "491",
+      "title": "Special Topics: Human-Computer Interaction and Accessible Design",
+      "level": "UG",
+      "credits": 3,
+      "grade": "A-",
+      "status": "completed"
+    },
+    {
+      "term": "Fall 2026",
+      "subject": "ICS",
+      "courseNumber": "426",
+      "title": "Computer System Security",
+      "level": "UG",
+      "credits": 3,
+      "grade": null,
+      "status": "in_progress"
+    },
+    {
+      "term": "Fall 2026",
+      "subject": "ICS",
+      "courseNumber": "435",
+      "title": "Machine Learning Fundamentals",
+      "level": "UG",
+      "credits": 3,
+      "grade": null,
+      "status": "in_progress"
+    },
+    {
+      "term": "Fall 2026",
+      "subject": "ICS",
+      "courseNumber": "469",
+      "title": "Cognitive Science",
+      "level": "UG",
+      "credits": 3,
+      "grade": null,
+      "status": "in_progress"
+    }
+  ]
+}

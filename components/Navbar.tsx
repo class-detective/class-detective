@@ -231,6 +231,7 @@ export default function Navbar({
               <>
                 <span aria-hidden="true" className="invisible pb-1">Planner</span>
                 <span aria-hidden="true" className="invisible pb-1">Friends</span>
+                <span aria-hidden="true" className="invisible pb-1">Upload</span>
               </>
             )}
             {authState.status === "signedIn" && (
@@ -240,6 +241,9 @@ export default function Navbar({
                 </Link>
                 <Link href="/friends" aria-current={isActive("/friends") ? "page" : undefined} className={navLinkClass("/friends")}>
                   Friends
+                </Link>
+                <Link href="/upload" aria-current={isActive("/upload") ? "page" : undefined} className={navLinkClass("/upload")}>
+                  Upload
                 </Link>
               </>
             )}
