@@ -1,6 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { getPrismaClient } from "@/lib/prisma";
 
 const SESSION_COOKIE = "class_detective_session";
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
@@ -11,57 +10,25 @@ export type UserSession = {
   expiresAt: number;
 };
 
-function getSessionPath(token: string): string {
-  const sessionKey = createHash("sha256").update(token).digest("hex");
-  return join(process.cwd(), ".data", "sessions", `${sessionKey}.json`);
-}
-
-function isUserSession(value: unknown): value is UserSession {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return false;
-  }
-
-  const session = value as Record<string, unknown>;
-
-  return (
-    typeof session.userId === "string" &&
-    typeof session.email === "string" &&
-    typeof session.expiresAt === "number"
-  );
+function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
 }
 
 export async function createSession(
   user: Pick<UserSession, "userId" | "email">
-): Promise<{ token: string; session: UserSession }> {
-  const sessionsDirectory = join(process.cwd(), ".data", "sessions");
-  await mkdir(sessionsDirectory, { recursive: true });
+): Promise<string> {
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Date.now() + SESSION_MAX_AGE_SECONDS * 1000);
 
-  const session: UserSession = {
-    ...user,
-    expiresAt: Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_SECONDS,
-  };
+  await getPrismaClient().session.create({
+    data: {
+      tokenHash: hashToken(token),
+      userId: user.userId,
+      expiresAt,
+    },
+  });
 
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const token = randomBytes(32).toString("base64url");
-
-    try {
-      await writeFile(getSessionPath(token), JSON.stringify(session), {
-        encoding: "utf8",
-        flag: "wx",
-        mode: 0o600,
-      });
-
-      return { token, session };
-    } catch (error) {
-      if (error instanceof Error && "code" in error && error.code === "EEXIST") {
-        continue;
-      }
-
-      throw error;
-    }
-  }
-
-  throw new Error("Unable to create a unique session token.");
+  return token;
 }
 
 export async function verifySessionToken(
@@ -71,36 +38,35 @@ export async function verifySessionToken(
     return null;
   }
 
-  let contents: string;
+  const prisma = getPrismaClient();
+  const session = await prisma.session.findUnique({
+    where: { tokenHash: hashToken(token) },
+    select: {
+      id: true,
+      expiresAt: true,
+      user: {
+        select: {
+          id: true,
+          email: true,
+        },
+      },
+    },
+  });
 
-  try {
-    contents = await readFile(getSessionPath(token), "utf8");
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-      return null;
-    }
-
-    throw error;
-  }
-
-  let value: unknown;
-
-  try {
-    value = JSON.parse(contents);
-  } catch {
-    throw new Error("Stored session record is not valid JSON.");
-  }
-
-  if (!isUserSession(value)) {
-    throw new Error("Stored session record has an invalid format.");
-  }
-
-  if (value.expiresAt <= Math.floor(Date.now() / 1000)) {
-    await revokeSessionToken(token);
+  if (!session) {
     return null;
   }
 
-  return value;
+  if (session.expiresAt.getTime() <= Date.now()) {
+    await prisma.session.delete({ where: { id: session.id } });
+    return null;
+  }
+
+  return {
+    userId: session.user.id,
+    email: session.user.email,
+    expiresAt: Math.floor(session.expiresAt.getTime() / 1000),
+  };
 }
 
 export async function revokeSessionToken(token: string | null): Promise<void> {
@@ -108,13 +74,9 @@ export async function revokeSessionToken(token: string | null): Promise<void> {
     return;
   }
 
-  try {
-    await unlink(getSessionPath(token));
-  } catch (error) {
-    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
-      throw error;
-    }
-  }
+  await getPrismaClient().session.deleteMany({
+    where: { tokenHash: hashToken(token) },
+  });
 }
 
 export function getSessionToken(request: Request): string | null {

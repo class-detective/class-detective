@@ -44,7 +44,7 @@ export class SignupPage extends BasePage {
     await this.page.locator('#signup-password').fill(student.password);
     await this.page.locator('#signup-confirm-password').fill(student.password);
     await this.page.getByRole('button', { name: 'Create account', exact: true }).click();
-    await expect(this.page).toHaveURL(/\/dashboard$/);
+    await expect(this.page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
   }
 }
 

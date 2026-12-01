@@ -13,7 +13,9 @@ export class UploadPage extends BasePage {
   }
 
   async uploadTranscript() {
-    await this.page.locator('input[type=file]').setInputFiles(resolve('tests/fixtures/transcript.csv'));
+    const fileInput = this.page.locator('input[type=file]');
+    await expect(fileInput).toHaveAttribute('data-hydrated', 'true');
+    await fileInput.setInputFiles(resolve('tests/fixtures/transcript.csv'));
     await expect(this.page.getByText('CSV converted', { exact: true })).toBeVisible();
     await expect(this.page.getByRole('row').filter({ hasText: 'ICS 111' })).toContainText('Completed');
     await expect(this.page.getByRole('row').filter({ hasText: 'ICS 111' })).toContainText('Introduction to Computer Science');
