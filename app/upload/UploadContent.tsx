@@ -2,6 +2,7 @@
 
 import { useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode } from "react";
 import { convertCsvToTranscript, type Transcript } from "../../scripts/transcript-converter.mjs";
+import { convertPdfFile } from "./pdfTranscript";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const panel = "rounded-2xl border border-[#d4e2d7] bg-white p-5 shadow-sm sm:p-7";
@@ -33,7 +34,7 @@ function fileKind(file: File) {
   return name.endsWith(".csv") ? "csv" : name.endsWith(".pdf") ? "pdf" : null;
 }
 
-function Results({ transcript }: { transcript: Transcript }) {
+function Results({ transcript, source }: { transcript: Transcript; source: "CSV" | "PDF" }) {
   const courses = transcript.courses;
   const completed = courses.filter((course) => course.status === "completed").length;
   const credits = courses.reduce((total, course) => total + course.credits, 0);
@@ -41,7 +42,7 @@ function Results({ transcript }: { transcript: Transcript }) {
     <section aria-labelledby="results-heading" className={panel}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="results-heading" className="text-xl font-bold text-[#17382e]">Review your courses</h2>
-        <span className="rounded-full bg-[#e4f3e6] px-3 py-1 text-xs font-bold text-[#215735]">CSV converted</span>
+        <span className="rounded-full bg-[#e4f3e6] px-3 py-1 text-xs font-bold text-[#215735]">{source} converted</span>
       </div>
       <div className="mt-4">
         <p className="font-semibold text-[#17382e]">{transcript.student.firstName} {transcript.student.lastName}</p>
@@ -148,7 +149,7 @@ export default function UploadContent() {
       } else {
         const signature = await file.slice(0, 5).text();
         if (signature !== "%PDF-") throw new Error("This file does not appear to be a PDF.");
-        setError("PDF transcripts cannot be processed yet. Please upload a CSV transcript instead.");
+        setResult(await convertPdfFile(file));
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to read your transcript. Please try another file.");
@@ -198,7 +199,7 @@ export default function UploadContent() {
               )}
               <div role="status" aria-live="polite" className="mt-3 text-sm text-[#215735]">{processing ? "Reading your file…" : result ? "Your transcript is ready to review." : ""}</div>
             </section>
-            {result ? <Results transcript={result} /> : (
+            {result ? <Results transcript={result} source={file && fileKind(file) === "pdf" ? "PDF" : "CSV"} /> : (
               <section className={panel}>
                 <h2 className="text-xl font-bold text-[#17382e]">Review your courses</h2>
                 <div className="mt-4 flex flex-col items-center rounded-xl bg-[#f5f9f5] px-4 py-10 text-center text-[#516f62]">

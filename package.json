@@ -21,6 +21,7 @@
     "@prisma/orm-postgres": "^8.0.0-rc.24",
     "dotenv": "^18.0.10",
     "next": "16.4.6",
+    "pdfjs-dist": "^5.7.284",
     "pg": "^8.23.1",
     "react": "19.3.0",
     "react-dom": "19.3.0"

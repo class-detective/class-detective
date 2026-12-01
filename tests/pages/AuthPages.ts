@@ -15,6 +15,7 @@ export class LoginPage extends BasePage {
   }
 
   async login(student: Student) {
+    await expect(this.page.locator('form')).toHaveAttribute('data-hydrated', 'true');
     await this.page.getByLabel('Email', { exact: true }).fill(student.email);
     await this.page.getByLabel('Password', { exact: true }).fill(student.password);
     await this.page.getByRole('button', { name: 'Log in', exact: true }).click();
@@ -37,13 +38,20 @@ export class SignupPage extends BasePage {
   }
 
   async register(student: Student) {
+    await expect(this.page.locator('form')).toHaveAttribute('data-hydrated', 'true');
     await this.page.locator('#signup-full-name').fill(student.fullName);
     await this.page.locator('#signup-major').selectOption(student.major);
     await this.page.locator('#signup-email').fill(student.email);
     await this.page.locator('#signup-confirm-email').fill(student.email);
     await this.page.locator('#signup-password').fill(student.password);
     await this.page.locator('#signup-confirm-password').fill(student.password);
-    await this.page.getByRole('button', { name: 'Create account', exact: true }).click();
+    const [response] = await Promise.all([
+      this.page.waitForResponse((response) =>
+        new URL(response.url()).pathname === '/api/auth/register' && response.request().method() === 'POST',
+      ),
+      this.page.getByRole('button', { name: 'Create account', exact: true }).click(),
+    ]);
+    expect(response.status(), 'Registration API should create the account').toBe(201);
     await expect(this.page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
   }
 }
