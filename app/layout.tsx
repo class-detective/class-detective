@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
 import ServerNavbar from "@/components/ServerNavbar";
+import { NavigationGuardProvider } from "@/components/NavigationGuard";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -27,10 +28,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-screen min-h-dvh flex-col">
-        <Suspense fallback={<Navbar awaitingServer />}>
-          <ServerNavbar />
-        </Suspense>
-        {children}
+        <NavigationGuardProvider>
+          <Suspense fallback={<Navbar awaitingServer />}>
+            <ServerNavbar />
+          </Suspense>
+          {children}
+        </NavigationGuardProvider>
       </body>
     </html>
   );
