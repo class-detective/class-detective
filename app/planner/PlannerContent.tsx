@@ -13,6 +13,7 @@ import CourseEligibility from "@/components/CourseEligibility";
 import { evaluatePlannedCourseEligibility, unavailableHistory, type EligibilityHistory } from "@/lib/eligibilityService";
 import { assignCourseColors, getCourseColorIndex, isCourseColorIndex } from "./courseColors";
 import { isSemesterPlanList } from "./planValidation";
+import { useUnsavedChangesWarning } from "@/components/NavigationGuard";
 
 const terms: Term[] = ["Spring", "Summer", "Fall"];
 const maxAutomaticSaveRetries = 3;
@@ -547,6 +548,7 @@ export default function PlannerContent() {
   const totalCredits = semesters.reduce((total, semester) => total + sumCredits(semester.courses), 0);
   const hasEstimates = semesters.some((semester) => semester.courses.some((course) => course.status === "provisional"));
   const planHasUnsavedChanges = planReady && JSON.stringify(semesters) !== persistedSnapshot;
+  useUnsavedChangesWarning(planHasUnsavedChanges || saveStatus === "saving");
 
   useEffect(() => {
     let active = true;
