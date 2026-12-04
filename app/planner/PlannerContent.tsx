@@ -12,7 +12,7 @@ import useEligibilityHistory from "@/components/useEligibilityHistory";
 import CourseEligibility from "@/components/CourseEligibility";
 import { evaluatePlannedCourseEligibility, unavailableHistory, type EligibilityHistory } from "@/lib/eligibilityService";
 import { assignCourseColors, getCourseColorIndex, isCourseColorIndex } from "./courseColors";
-import { isSemesterPlanList } from "./planValidation";
+import { getPlanValidationError, isSemesterPlanList, MAX_COURSES_PER_SEMESTER, MAX_SEMESTERS } from "./planValidation";
 
 const terms: Term[] = ["Spring", "Summer", "Fall"];
 const maxAutomaticSaveRetries = 3;
@@ -175,7 +175,7 @@ function RemovalDialog({ request, onCancel, onConfirm }: { request: RemovalReque
 type SemesterCardProps = {
   semester: SemesterPlan;
   history: EligibilityHistory;
-  onAddCourse: (course: PlannedCourse) => void;
+  onAddCourse: (course: PlannedCourse) => string;
   onRemoveCourse: (code: string) => void;
   onChangeColor: (code: string, colorIndex: number) => void;
   onRemoveSemester: () => void;
@@ -183,6 +183,7 @@ type SemesterCardProps = {
 
 function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemoveSemester, onChangeColor }: SemesterCardProps) {
   const [error, setError] = useState("");
+  const [selectionError, setSelectionError] = useState("");
   const [searchInput, setSearchInput] = useState({ value: "", expand: false });
   const searchVersion = useRef(0);
   const [results, setResults] = useState<CourseResult[]>([]);
@@ -202,6 +203,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
   const hasProvisional = provisionalCodes.length > 0;
   const published = publicationInfo.terms.includes(targetTerm);
   const selectedCourse = semester.courses.find((course) => course.code === expandedPlannedCode);
+  const atCourseLimit = semester.courses.length >= MAX_COURSES_PER_SEMESTER;
 
   if (expandedPlannedCode !== null && !selectedCourse) {
     setExpandedPlannedCode(null);
@@ -256,6 +258,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
     setExpandedCourses([]);
     setSearched(false);
     setError("");
+    setSelectionError("");
     setLoading(parseSearch(value) !== null);
   }
 
@@ -307,7 +310,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
     if (!published || resultMode !== "published" || course.termCode !== targetTerm || course.credits === null) return;
     const candidate = { ...course, description: results.find((section) => section.code === course.code && section.description?.trim())?.description ?? course.description, credits: course.credits };
     if (!courseCanBeSelected(semester.courses, candidate)) return;
-    onAddCourse(candidate);
+    setSelectionError(onAddCourse(candidate));
   }
 
   function selectProvisional(sections: CourseResult[]) {
@@ -320,7 +323,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
       description: sections.find((section) => section.description?.trim())?.description,
       credits: first.credits, crn: null, section: null, instructors: [], meetings: [],
     };
-    if (courseCanBeSelected(semester.courses, candidate)) onAddCourse(candidate);
+    if (courseCanBeSelected(semester.courses, candidate)) setSelectionError(onAddCourse(candidate));
   }
 
   function chooseSection(code: string) {
@@ -425,6 +428,8 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
             Subject or course code
             <input type="search" value={searchInput.value} onChange={(event) => updateSearch(event.target.value)} disabled={checking} placeholder="Search courses..." maxLength={40} className={`${inputClass} mt-1`} />
           </label>
+          {atCourseLimit && <p className="mt-2 text-sm text-[#79663f]">A semester can contain up to {MAX_COURSES_PER_SEMESTER} courses. Remove a course to add another.</p>}
+          {selectionError && <div role="alert" className="mt-2 flex items-center gap-2 text-sm text-[#a33d3d]"><DismissNotification onDismiss={() => setSelectionError("")} label="Dismiss course validation message" /><span>{selectionError}</span></div>}
           {(checking || loading) && <p role="status" className="mt-2 text-sm text-[#516f62]">{checking ? "Checking schedule..." : "Searching..."}</p>}
           {!checking && !loading && searchInput.value.trim().length >= 2 && !parseSearch(searchInput.value) && <p className="mt-2 text-xs text-[#516f62]">Enter a subject or course code, such as ICS or ICS 314.</p>}
           {error && <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-[#a33d3d]"><p role="alert">{error}</p><button type="button" onClick={() => updateSearch(searchInput.value, searchInput.expand)} className="font-semibold underline underline-offset-2">Retry</button></div>}
@@ -450,7 +455,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
                     const awaitingSections = semester.courses.filter((item) => item.code !== course.code && item.status === "provisional");
                     const hasFixedMeeting = course.meetings.some((meeting) => schedule(meeting) !== null);
                     const needsConflictCheck = unknown || hasFixedMeeting;
-                    const blocked = duplicate || overlapping.length > 0 || course.credits === null;
+                    const blocked = duplicate || overlapping.length > 0 || course.credits === null || (atCourseLimit && !existing);
                     return (
                       <div key={course.crn} className="rounded-lg border border-[#e3ede6] bg-[#f9fcf9] p-3">
                         <div className="flex items-start justify-between gap-3">
@@ -490,7 +495,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
                   <div className="flex flex-wrap items-center gap-3">{heading}<CourseDetailsLink code={code} /></div>
                   <div className="mt-3 flex items-center justify-end gap-3 border-t border-[#e3ede6] pt-3">
                     {(!sameCredits || commonCredits === null) && <p className="mr-auto text-xs text-[#79663f]">Credits need confirmation.</p>}
-                    <button type="button" disabled={planned || !sameCredits || commonCredits === null} onClick={() => selectProvisional(sections)} className={`${primaryButton} shrink-0 disabled:cursor-not-allowed disabled:opacity-40`}>{planned ? "Added" : "Add to plan"}</button>
+                    <button type="button" disabled={planned || !sameCredits || commonCredits === null || atCourseLimit} onClick={() => selectProvisional(sections)} className={`${primaryButton} shrink-0 disabled:cursor-not-allowed disabled:opacity-40`}>{planned ? "Added" : "Add to plan"}</button>
                   </div>
                 </article>
               );
@@ -543,6 +548,7 @@ export default function PlannerContent() {
   const [term, setTerm] = useState<Term>("Spring");
   const [year, setYear] = useState("");
   const [error, setError] = useState("");
+  const [planEditError, setPlanEditError] = useState("");
   const totalCourses = semesters.reduce((total, semester) => total + semester.courses.length, 0);
   const totalCredits = semesters.reduce((total, semester) => total + sumCredits(semester.courses), 0);
   const hasEstimates = semesters.some((semester) => semester.courses.some((course) => course.status === "provisional"));
@@ -665,6 +671,15 @@ export default function PlannerContent() {
     );
   }
 
+  function applyPlan(nextPlan: SemesterPlan[]): string {
+    const validationError = getPlanValidationError(nextPlan);
+    if (validationError) return validationError;
+
+    setSemesters(nextPlan);
+    setPlanEditError("");
+    return "";
+  }
+
   function addSemester(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const parsedYear = Number(year);
@@ -680,16 +695,18 @@ export default function PlannerContent() {
       return;
     }
 
-    setUndo(null);
-    setSemesters((current) => sortSemesters([...current, { term, year: parsedYear, courses: [] }]));
-    setError("");
+    const planError = applyPlan(sortSemesters([...semesters, { term, year: parsedYear, courses: [] }]));
+    setError(planError);
+    if (!planError) setUndo(null);
   }
 
   function addCourse(key: string, course: PlannedCourse) {
-    setUndo(null);
-    setSemesters((current) => current.map((semester) => semesterKey(semester) === key && course.termCode === termCode(semester)
+    const nextPlan = semesters.map((semester) => semesterKey(semester) === key && course.termCode === termCode(semester)
       ? { ...semester, courses: assignCourseColors(upsertCourse(semester.courses, course)) }
-      : semester));
+      : semester);
+    const validationError = applyPlan(nextPlan);
+    if (!validationError) setUndo(null);
+    return validationError;
   }
 
   function changeCourseColor(key: string, code: string, colorIndex: number) {
@@ -697,24 +714,36 @@ export default function PlannerContent() {
     const update = (plan: SemesterPlan[]) => plan.map((semester) => semesterKey(semester) === key
       ? { ...semester, courses: semester.courses.map((course) => course.code === code && course.status === "scheduled" ? { ...course, colorIndex } : course) }
       : semester);
-    setSemesters(update);
+    const validationError = applyPlan(update(semesters));
+    if (validationError) {
+      setPlanEditError(validationError);
+      return;
+    }
     setUndo((current) => current ? { ...current, plan: update(current.plan) } : null);
   }
 
   function removeCourse(key: string, code: string) {
     const course = semesters.find((semester) => semesterKey(semester) === key)?.courses.find((item) => item.code === code);
     if (!course) return;
-    setUndo({ plan: semesters, label: `Removed ${course.code}.` });
-    setSemesters((current) => current.map((semester) => semesterKey(semester) === key
+    const validationError = applyPlan(semesters.map((semester) => semesterKey(semester) === key
       ? { ...semester, courses: semester.courses.filter((course) => course.code !== code) }
       : semester));
+    if (validationError) {
+      setPlanEditError(validationError);
+      return;
+    }
+    setUndo({ plan: semesters, label: `Removed ${course.code}.` });
   }
 
   function removeSemester(key: string) {
     const semester = semesters.find((item) => semesterKey(item) === key);
     if (!semester) return;
+    const validationError = applyPlan(semesters.filter((semester) => semesterKey(semester) !== key));
+    if (validationError) {
+      setPlanEditError(validationError);
+      return;
+    }
     setUndo({ plan: semesters, label: `Removed ${semester.term} ${semester.year}.` });
-    setSemesters((current) => current.filter((semester) => semesterKey(semester) !== key));
   }
 
   function confirmRemoval() {
@@ -766,8 +795,9 @@ export default function PlannerContent() {
               Year
               <input value={year} onChange={(event) => { setYear(event.target.value); setError(""); }} inputMode="numeric" pattern="[0-9]{4}" placeholder="YYYY" required className={`${inputClass} mt-1`} />
             </label>
-            <button type="submit" className={primaryButton}>+ Add Semester</button>
+            <button type="submit" disabled={semesters.length >= MAX_SEMESTERS} className={`${primaryButton} disabled:cursor-not-allowed disabled:opacity-40`}>+ Add Semester</button>
           </form>
+          {semesters.length >= MAX_SEMESTERS && <p className="mt-3 text-sm text-[#79663f]">A course plan can contain up to {MAX_SEMESTERS} semesters. Remove a semester to add another.</p>}
           {error && (
             <div role="alert" className="mt-3">
               <button type="button" onClick={() => setError("")} aria-label={`Dismiss message: ${error}`} className="inline-flex max-w-full items-center gap-2 rounded-md pr-2 text-left text-sm text-[#a33d3d] transition hover:bg-[#fff0f0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current">
@@ -800,13 +830,18 @@ export default function PlannerContent() {
             )}
           </div>
         </div>
+        {planEditError && <div role="alert" className="mt-4 flex items-center gap-2 rounded-lg border border-[#e5c4c4] bg-white p-4 text-sm text-[#a33d3d]"><DismissNotification onDismiss={() => setPlanEditError("")} label="Dismiss plan validation message" /><span>{planEditError}</span></div>}
         {undo && (
           <div className="mt-4 flex items-center justify-between gap-4 rounded-lg border border-[#dce9df] bg-white p-4 text-sm">
             <div className="flex min-w-0 items-center gap-2">
               <DismissNotification onDismiss={() => setUndo(null)} label="Dismiss removal notification and undo option" />
               <span role="status">{undo.label}</span>
             </div>
-            <button type="button" onClick={() => { setSemesters(undo.plan); setUndo(null); }} className="font-bold text-[#236a3c] underline">Undo</button>
+            <button type="button" onClick={() => {
+              const validationError = applyPlan(undo.plan);
+              if (validationError) setPlanEditError(validationError);
+              else setUndo(null);
+            }} className="font-bold text-[#236a3c] underline">Undo</button>
           </div>
         )}
         {semesters.length === 0 ? (

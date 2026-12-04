@@ -1,9 +1,10 @@
 import type { Meeting, PlannedCourse, SemesterPlan, Term } from "./types";
 
 const terms: Term[] = ["Spring", "Summer", "Fall"];
-const MAX_SEMESTERS = 30;
-const MAX_COURSES_PER_SEMESTER = 40;
+export const MAX_SEMESTERS = 30;
+export const MAX_COURSES_PER_SEMESTER = 40;
 const MAX_MEETINGS_PER_COURSE = 20;
+export const MAX_PLAN_BODY_LENGTH = 1_000_000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -88,4 +89,24 @@ export function isSemesterPlanList(value: unknown): value is SemesterPlan[] {
         semester.courses.every(isPlannedCourse)
     )
   );
+}
+
+export function getPlanValidationError(semesters: SemesterPlan[]): string {
+  if (semesters.length > MAX_SEMESTERS) {
+    return `A course plan can contain up to ${MAX_SEMESTERS} semesters.`;
+  }
+
+  if (semesters.some((semester) => semester.courses.length > MAX_COURSES_PER_SEMESTER)) {
+    return `A semester can contain up to ${MAX_COURSES_PER_SEMESTER} courses.`;
+  }
+
+  if (!isSemesterPlanList(semesters)) {
+    return "This change contains course plan data that cannot be saved.";
+  }
+
+  if (JSON.stringify({ semesters }).length > MAX_PLAN_BODY_LENGTH) {
+    return "Your course plan is too large to save. Remove some courses or semesters before making this change.";
+  }
+
+  return "";
 }
