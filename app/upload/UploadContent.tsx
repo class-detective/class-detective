@@ -52,10 +52,11 @@ type ResultsProps = {
   account: AccountState;
   hasSaved: boolean;
   saveState: SaveState;
+  removing: boolean;
   onSave: () => void;
 };
 
-function Results({ transcript, source, account, hasSaved, saveState, onSave }: ResultsProps) {
+function Results({ transcript, source, account, hasSaved, saveState, removing, onSave }: ResultsProps) {
   const courses = transcript.courses;
   const completed = courses.filter((course) => course.status === "completed").length;
   const credits = courses.reduce((total, course) => total + course.credits, 0);
@@ -110,7 +111,7 @@ function Results({ transcript, source, account, hasSaved, saveState, onSave }: R
         <button
           type="button"
           onClick={onSave}
-          disabled={account === "loading" || account === "signed_out" || saveState.status === "saving" || saveState.status === "saved"}
+          disabled={account === "loading" || account === "signed_out" || removing || saveState.status === "saving" || saveState.status === "saved"}
           className={`${primaryButton} shrink-0`}
         >
           {saveState.status === "saving" ? "Saving…" : saveState.status === "saved" ? "Saved" : hasSaved ? "Replace saved transcript" : "Save to my profile"}
@@ -129,6 +130,7 @@ export default function UploadContent() {
   const cancelSavedRemoval = useRef<HTMLButtonElement>(null);
   const browseButton = useRef<HTMLButtonElement>(null);
   const reading = useRef(false);
+  const profileBusy = useRef(false); // a save or removal is talking to the database
   const hydrated = useSyncExternalStore(
     subscribeToHydration,
     getHydratedSnapshot,
@@ -144,6 +146,8 @@ export default function UploadContent() {
   const [saveState, setSaveState] = useState<SaveState>({ status: "idle" });
   const [removingSaved, setRemovingSaved] = useState(false);
   const [savedError, setSavedError] = useState("");
+  const profileWorking = saveState.status === "saving" || removingSaved;
+  const fileLocked = processing || profileWorking;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -167,7 +171,8 @@ export default function UploadContent() {
 
   async function saveToProfile() {
     const sourceType = file ? fileKind(file) : null;
-    if (!result || !file || !sourceType || saveState.status === "saving") return;
+    if (!result || !file || !sourceType || profileBusy.current) return;
+    profileBusy.current = true;
     setSaveState({ status: "saving" });
     let message = "Unable to save your transcript. Please try again.";
     try {
@@ -190,18 +195,22 @@ export default function UploadContent() {
       }
     } catch {
       // Network failure: keep the generic message.
+    } finally {
+      profileBusy.current = false;
     }
     setSaveState({ status: "error", message });
   }
 
   function requestSavedRemoval() {
-    if (removingSaved || !saved) return;
+    if (profileBusy.current || !saved) return;
     savedRemovalDialog.current?.showModal();
     cancelSavedRemoval.current?.focus();
   }
 
   async function removeSaved() {
     savedRemovalDialog.current?.close();
+    if (profileBusy.current) return;
+    profileBusy.current = true;
     setRemovingSaved(true);
     setSavedError("");
     try {
@@ -217,12 +226,13 @@ export default function UploadContent() {
     } catch {
       setSavedError("Unable to remove your saved transcript. Please try again.");
     } finally {
+      profileBusy.current = false;
       setRemovingSaved(false);
     }
   }
 
   async function selectFiles(files: FileList | null) {
-    if (reading.current || !files?.length) return;
+    if (reading.current || profileBusy.current || !files?.length) return;
     setFile(null);
     setResult(null);
     setError("");
@@ -247,7 +257,7 @@ export default function UploadContent() {
   }
 
   function requestRemoval() {
-    if (reading.current || !file) return;
+    if (reading.current || profileBusy.current || !file) return;
     removalDialog.current?.showModal();
     cancelRemoval.current?.focus();
   }
@@ -295,10 +305,10 @@ export default function UploadContent() {
             <section aria-labelledby="select-heading" className={panel}>
               <h2 id="select-heading" className="text-xl font-bold text-[#17382e]">Select your transcript</h2>
               <p className="mt-2 text-sm text-[#516f62]">Choose a CSV or PDF file to get started.</p>
-              <input ref={inputRef} type="file" accept=".csv,.pdf,text/csv,application/pdf" className="hidden" disabled={processing} data-hydrated={hydrated} onChange={(event) => { void selectFiles(event.currentTarget.files); event.currentTarget.value = ""; }} />
+              <input ref={inputRef} type="file" accept=".csv,.pdf,text/csv,application/pdf" className="hidden" disabled={fileLocked} data-hydrated={hydrated} onChange={(event) => { void selectFiles(event.currentTarget.files); event.currentTarget.value = ""; }} />
               <div
-                onDragEnter={(event) => { event.preventDefault(); if (!processing) { dragDepth.current += 1; setDragging(true); } }}
-                onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = processing ? "none" : "copy"; }}
+                onDragEnter={(event) => { event.preventDefault(); if (!fileLocked) { dragDepth.current += 1; setDragging(true); } }}
+                onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = fileLocked ? "none" : "copy"; }}
                 onDragLeave={(event) => { event.preventDefault(); dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDragging(false); }}
                 onDrop={onDrop}
                 className={`mt-5 flex flex-col items-center rounded-xl border-2 border-dashed px-4 py-9 text-center transition-colors ${dragging ? "border-[#21833c] bg-[#e1f2e3]" : "border-[#a8c5ae] bg-[#f7fbf7]"}`}
@@ -306,7 +316,7 @@ export default function UploadContent() {
                 <div className="mb-4 rounded-full bg-[#e4f3e6] p-4 text-[#368454]"><Icon name="upload" className="h-9 w-9" /></div>
                 <p className="font-bold text-[#17382e]">Drag and drop your transcript here</p>
                 <p className="mt-1 text-sm text-[#516f62]">or select a file from your device</p>
-                <button ref={browseButton} type="button" disabled={processing} onClick={() => inputRef.current?.click()} className={`${primaryButton} mt-5`}>Browse files</button>
+                <button ref={browseButton} type="button" disabled={fileLocked} onClick={() => inputRef.current?.click()} className={`${primaryButton} mt-5`}>Browse files</button>
                 <p className="mt-3 text-xs text-[#516f62]">CSV and PDF · Maximum 10 MB</p>
               </div>
               {error && <div role="alert" className="mt-4 break-words rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</div>}
@@ -315,7 +325,7 @@ export default function UploadContent() {
                   <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap">
                     <div className="shrink-0 rounded-lg bg-[#e4f3e6] p-3 text-[#368454]"><Icon name="file" className="h-6 w-6" /></div>
                     <div className="min-w-0 flex-1"><p className="break-all font-semibold">{file.name}</p><p className="mt-1 text-xs text-[#516f62]">{formatSize(file.size)} · {fileKind(file)?.toUpperCase()} · Selected</p></div>
-                    <button type="button" disabled={processing} onClick={requestRemoval} className={removeButton}>Remove file</button>
+                    <button type="button" disabled={fileLocked} onClick={requestRemoval} className={removeButton}>Remove file</button>
                   </div>
                 </div>
               )}
@@ -328,6 +338,7 @@ export default function UploadContent() {
                 account={account}
                 hasSaved={saved !== null}
                 saveState={saveState}
+                removing={removingSaved}
                 onSave={() => void saveToProfile()}
               />
             ) : (
@@ -359,7 +370,7 @@ export default function UploadContent() {
                       <p className="mt-1 text-xs text-[#516f62]">{saved.sourceType.toUpperCase()} · {countCourses(saved.transcript.courses.length)} · Saved {formatSavedDate(saved.savedAt)}</p>
                     </div>
                   </div>
-                  <button type="button" disabled={removingSaved} onClick={requestSavedRemoval} className={`${removeButton} mt-4 -ml-2`}>{removingSaved ? "Removing…" : "Remove from profile"}</button>
+                  <button type="button" disabled={profileWorking} onClick={requestSavedRemoval} className={`${removeButton} mt-4 -ml-2`}>{removingSaved ? "Removing…" : "Remove from profile"}</button>
                 </div>
               ) : (
                 <p className="mt-3 text-sm text-[#516f62]">No transcript saved yet. Upload one and choose <span className="font-semibold">Save to my profile</span>.</p>
