@@ -1,0 +1,131 @@
+{
+  "schemaVersion": "1.0",
+  "student": {
+    "firstName": "Jane K.",
+    "lastName": "Sample",
+    "studentId": "0000-0000"
+  },
+  "institution": "University of Hawai'i (Manoa)",
+  "courses": [
+    {
+      "term": "Fall 2024",
+      "subject": "ICS",
+      "courseNumber": "111",
+      "title": "Intro to Computer Science I",
+      "level": "UG",
+      "credits": 4,
+      "grade": "A",
+      "status": "completed"
+    },
+    {
+      "term": "Fall 2024",
+      "subject": "MATH",
+      "courseNumber": "241",
+      "title": "Calculus I",
+      "level": "UG",
+      "credits": 0,
+      "grade": "C",
+      "status": "completed"
+    },
+    {
+      "term": "Fall 2024",
+      "subject": "ENG",
+      "courseNumber": "100",
+      "title": "Composition I",
+      "level": "UG",
+      "credits": 3,
+      "grade": "B+",
+      "status": "completed"
+    },
+    {
+      "term": "Spring 2025",
+      "subject": "ICS",
+      "courseNumber": "141",
+      "title": "Discrete Math for CS I",
+      "level": "UG",
+      "credits": 3,
+      "grade": "A-",
+      "status": "completed"
+    },
+    {
+      "term": "Spring 2025",
+      "subject": "ICS",
+      "courseNumber": "211",
+      "title": "Intro to Computer Science II",
+      "level": "UG",
+      "credits": 4,
+      "grade": "B",
+      "status": "completed"
+    },
+    {
+      "term": "Spring 2025",
+      "subject": "MATH",
+      "courseNumber": "241",
+      "title": "Calculus I",
+      "level": "UG",
+      "credits": 4,
+      "grade": "B+",
+      "status": "completed"
+    },
+    {
+      "term": "Fall 2026",
+      "subject": "ICS",
+      "courseNumber": "311",
+      "title": "Algorithms",
+      "level": "UG",
+      "credits": 4,
+      "grade": null,
+      "status": "in_progress"
+    },
+    {
+      "term": "Fall 2026",
+      "subject": "ICS",
+      "courseNumber": "314",
+      "title": "Software Engineering I",
+      "level": "UG",
+      "credits": 3,
+      "grade": null,
+      "status": "in_progress"
+    },
+    {
+      "term": "Fall 2023",
+      "subject": "PHYS",
+      "courseNumber": "151",
+      "title": "College Physics I",
+      "level": "UG",
+      "credits": 3,
+      "grade": "B",
+      "status": "completed"
+    },
+    {
+      "term": "Fall 2023",
+      "subject": "SP",
+      "courseNumber": "251",
+      "title": "Prin of Effective Public Spkg",
+      "level": "UG",
+      "credits": 3,
+      "grade": "A",
+      "status": "completed"
+    },
+    {
+      "term": "Fall 2022",
+      "subject": "ENG",
+      "courseNumber": "100",
+      "title": "Composition I",
+      "level": "Transfer",
+      "credits": 3,
+      "grade": "A",
+      "status": "completed"
+    },
+    {
+      "term": "Winter 2022/2023",
+      "subject": "ECON",
+      "courseNumber": "130",
+      "title": "Principles of Microeconomics",
+      "level": "Transfer",
+      "credits": 3,
+      "grade": "A-",
+      "status": "completed"
+    }
+  ]
+}
