@@ -34,16 +34,136 @@ export async function readPdfTextItems(pdfjs, data) {
     for (let number = 1; number <= document.numPages; number += 1) {
       const page = await document.getPage(number);
       const { items } = await page.getTextContent();
+      const splitWords = findSplitWords(pdfjs.OPS, await page.getOperatorList());
       pages.push(
         items
           .filter((item) => typeof item.str === "string" && item.str.trim() !== "")
-          .map((item) => ({ str: item.str, x: item.transform[4], y: item.transform[5], width: item.width })),
+          .map((item) => ({ str: fixSplitWords(item.str, splitWords), x: item.transform[4], y: item.transform[5], width: item.width })),
       );
     }
     return pages;
   } finally {
     await document.destroy();
   }
+}
+
+// Some PDFs (STAR's, for one) place each letter separately, and their fonts
+// leave a small gap after letters like f, m, v, w and y. pdf.js turns gaps of
+// about a tenth of the font size into spaces, so "Software" comes out as
+// "Softw are". A real space is a space character, so a small gap inside a run
+// of letters is never a real word break. Gaps are fractions of the font size.
+const SPLIT_GAP_MIN = 0.08;
+const SPLIT_GAP_MAX = 0.35; // wider gaps separate words or columns
+
+/**
+ * Finds the words on a page that pdf.js may show with stray spaces, using the
+ * letter positions in the page's operator list. Returns each word's pieces,
+ * for example ["Softw", "are"].
+ */
+export function findSplitWords(OPS, { fnArray, argsArray }) {
+  const words = new Map();
+  let fontSize = 1;
+  let charSpacing = 0;
+  let wordSpacing = 0;
+  let lineStart = 0; // x of the current text line, in text space
+  let lineY = 0;
+  let x = 0;
+  let word = null; // { parts, end, y }
+
+  const finish = () => {
+    if (word && word.parts.length > 1 && word.parts.every((part) => /[A-Za-z]/.test(part))) {
+      words.set(word.parts.join("|"), word.parts);
+    }
+    word = null;
+  };
+
+  const show = (glyphs) => {
+    for (const glyph of glyphs) {
+      if (typeof glyph === "number") { x -= (glyph / 1000) * fontSize; continue; }
+      if (!glyph) continue;
+      const text = glyph.unicode ?? "";
+      const advance = ((glyph.width ?? 0) / 1000) * fontSize + charSpacing + (glyph.isSpace ? wordSpacing : 0);
+      if (glyph.isSpace || text.trim() === "") {
+        finish();
+      } else {
+        const gap = word ? (x - word.end) / fontSize : 0;
+        if (!word || word.y !== lineY || Math.abs(gap) > SPLIT_GAP_MAX) {
+          finish();
+          word = { parts: [text], end: 0, y: lineY };
+        } else if (gap > SPLIT_GAP_MIN) {
+          word.parts.push(text);
+        } else {
+          word.parts[word.parts.length - 1] += text;
+        }
+        word.end = x + advance;
+      }
+      x += advance;
+    }
+  };
+
+  for (let index = 0; index < fnArray.length; index += 1) {
+    const args = argsArray[index];
+    switch (fnArray[index]) {
+      case OPS.beginText:
+      case OPS.endText:
+      case OPS.setTextMatrix:
+        finish();
+        lineStart = 0;
+        lineY = 0;
+        x = 0;
+        break;
+      case OPS.setFont:
+        fontSize = Math.abs(args[1]) || 1;
+        break;
+      case OPS.setCharSpacing:
+        charSpacing = args[0];
+        break;
+      case OPS.setWordSpacing:
+        wordSpacing = args[0];
+        break;
+      case OPS.moveText: // Td: relative to the start of the current line
+      case OPS.setLeadingMoveText:
+        lineStart += args[0];
+        lineY += args[1];
+        x = lineStart;
+        break;
+      case OPS.nextLine:
+        finish();
+        lineY -= 1;
+        x = lineStart;
+        break;
+      case OPS.showText:
+      case OPS.showSpacedText:
+        show(args[0]);
+        break;
+      case OPS.nextLineShowText:
+      case OPS.nextLineSetSpacingShowText:
+        finish();
+        lineY -= 1;
+        x = lineStart;
+        show(args.at(-1));
+        break;
+      default:
+        break;
+    }
+  }
+  finish();
+  return [...words.values()];
+}
+
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Removes the stray spaces pdf.js put inside the given split words
+ * ("Softw are" becomes "Software"). Real word breaks are left alone.
+ */
+export function fixSplitWords(text, splitWords = []) {
+  let fixed = text;
+  for (const parts of splitWords) {
+    const pattern = new RegExp(`(?<![A-Za-z])${parts.map(escapeRegExp).join(" ?")}(?![A-Za-z])`, "g");
+    fixed = fixed.replace(pattern, parts.join(""));
+  }
+  return fixed;
 }
 
 /** Groups a page's items into lines (top to bottom), each a list of cells (left to right). */
@@ -134,22 +254,6 @@ function byColumn(cells, columns, slack = 4) {
 const STAR_TERM = /^(?:Spring|Summer|Fall|Winter)\s+\d{4}(?:\/\d{4})?$/;
 const STAR_CAMPUS = /^[A-Z]{3}$/;
 const STAR_SLACK = 6; // STAR right-aligns numbers, so they can start a few points left of their header
-const SMALL_WORDS = new Set(["a", "an", "and", "as", "at", "by", "for", "from", "in", "into", "is", "of", "on", "or", "since", "the", "to", "vs", "with"]);
-
-/** STAR's fonts make PDF text gain spaces after f, m, v, w and y ("Softw are", "Nam e"). This removes them. */
-export function fixSplitWords(text) {
-  const words = [];
-  for (const part of text.split(" ")) {
-    const previous = words.at(-1);
-    const previousWord = previous?.match(/[A-Za-z]+$/)?.[0] ?? "";
-    const nextWord = part.match(/^[a-z]+/)?.[0];
-    const isSplit = /[fmvwy]$/.test(previousWord) && nextWord && !SMALL_WORDS.has(previousWord.toLowerCase()) && !SMALL_WORDS.has(nextWord);
-    if (isSplit) words[words.length - 1] = previous + part;
-    else words.push(part);
-  }
-  return words.join(" ");
-}
-
 const squash = (text) => text.replace(/\s+/g, "");
 
 /** True when the PDF is a STAR combination report (either sort order). */
@@ -211,7 +315,7 @@ function convertStarCombination(pageLines) {
   const courses = [];
 
   for (const allLines of pageLines) {
-    const lines = allLines.map(({ y, cells }) => ({ y, cells: cells.map((cell) => ({ ...cell, text: fixSplitWords(cell.text) })) }));
+    const lines = allLines;
     for (const [index, { y, cells }] of lines.entries()) {
       const flat = squash(cells.map((cell) => cell.text).join(""));
 
