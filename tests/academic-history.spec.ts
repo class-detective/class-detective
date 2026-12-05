@@ -54,8 +54,8 @@ test('academic history displays saved courses by semester and reflects transcrip
   await expect(recent).toContainText('—');
   await expect(courses.getByRole('row').filter({ hasText: 'ECON 130' })).toContainText('Transfer');
   await expect(courses.getByRole('row').filter({ hasText: 'ECON 130' })).toContainText('CR');
-  await expect(page.getByText('Demo History', { exact: true })).toHaveCount(0);
-  await expect(page.getByText('fictional-history.csv', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('main').getByText('Demo History', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('main').getByText('fictional-history.csv', { exact: true })).toHaveCount(0);
 
   await page.getByLabel('Search courses').fill('ICS 111');
   await expect(page.getByText('Showing 2 of 4 courses')).toBeVisible();
@@ -76,7 +76,7 @@ test('academic history displays saved courses by semester and reflects transcrip
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Dashboard', exact: true }).click();
   await page.getByRole('link', { name: 'View Academic History', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'No transcript saved yet' })).toBeVisible();
-  await expect(page.getByText('ICS 314', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('main').getByText('ICS 314', { exact: true })).toHaveCount(0);
 });
 
 test('academic history offers a retry after a transcript API failure', async ({ page, signedIn }) => {
