@@ -1,20 +1,20 @@
-// Shape checks for a converted transcript (see scripts/transcript-converter.mjs).
-// Used by the browser before saving and by /api/transcript before storing,
-// so it must not import anything server-only.
-
-import type { Transcript, TranscriptCourse } from "../scripts/transcript-converter.mjs";
+import type { TranscriptCourse } from "../scripts/transcript-converter.mjs";
 
 export type TranscriptSource = "pdf" | "csv";
+
+export type AcademicTranscript = {
+  schemaVersion: "1.0";
+  courses: TranscriptCourse[];
+};
 
 export type SavedTranscript = {
   sourceType: TranscriptSource;
   fileName: string;
-  savedAt: string; // ISO timestamp of the last save
-  transcript: Transcript;
+  savedAt: string;
+  transcript: AcademicTranscript;
 };
 
 export const MAX_TRANSCRIPT_COURSES = 500;
-export const MAX_FILE_NAME_LENGTH = 255;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -45,15 +45,10 @@ function isTranscriptCourse(value: unknown): value is TranscriptCourse {
   );
 }
 
-export function isTranscript(value: unknown): value is Transcript {
+export function isAcademicTranscript(value: unknown): value is AcademicTranscript {
   if (!isRecord(value) || value.schemaVersion !== "1.0") return false;
-  const { student, institution, courses } = value;
+  const { courses } = value;
   return (
-    isRecord(student) &&
-    isText(student.firstName, 100) &&
-    isText(student.lastName, 100) &&
-    isText(student.studentId, 40) &&
-    isText(institution, 200) &&
     Array.isArray(courses) &&
     courses.length > 0 &&
     courses.length <= MAX_TRANSCRIPT_COURSES &&
@@ -61,8 +56,15 @@ export function isTranscript(value: unknown): value is Transcript {
   );
 }
 
-/** Keeps only the file's own name (no folders) and caps its length. */
-export function cleanFileName(name: string): string {
-  const base = name.split(/[\\/]/).pop() ?? "";
-  return base.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, MAX_FILE_NAME_LENGTH) || "transcript";
+export function toAcademicTranscript(transcript: AcademicTranscript): AcademicTranscript {
+  return {
+    schemaVersion: transcript.schemaVersion,
+    courses: transcript.courses.map(({ term, subject, courseNumber, title, level, credits, grade, status }) => ({
+      term, subject, courseNumber, title, level, credits, grade, status,
+    })),
+  };
+}
+
+export function transcriptFileName(sourceType: TranscriptSource): string {
+  return `transcript.${sourceType}`;
 }
