@@ -10,3 +10,4 @@ export type PdfJs = {
 export function readPdfTextItems(pdfjs: PdfJs, data: Uint8Array | ArrayBuffer): Promise<PdfTextItem[][]>;
 export function convertPdfTextToTranscript(pages: PdfTextItem[][]): Transcript;
 export function convertPdfToTranscript(pdfjs: PdfJs, data: Uint8Array | ArrayBuffer): Promise<Transcript>;
+export function fixSplitWords(text: string): string;
