@@ -1,4 +1,5 @@
 import type { Meeting, PlannedCourse, ScheduledCourse, SemesterPlan } from "./types";
+import { normalizeCourseNumber } from "../../lib/courseInfo";
 
 type RecordData = Record<string, unknown>;
 
@@ -68,7 +69,7 @@ export function readResults(data: unknown, term: string): CourseResult[] {
     const item = record(raw);
     if (!item) continue;
     const subject = text(item.subject);
-    const number = text(item.courseNumber).replace(/^(\d{3})0$/, "$1");
+    const number = normalizeCourseNumber(text(item.courseNumber));
     const crn = text(item.crn);
     if (!subject || !number || !crn) continue;
     const creditText = text(item.credits);
@@ -92,6 +93,13 @@ export function readResults(data: unknown, term: string): CourseResult[] {
   }
   if (data.length > 0 && result.size === 0) throw new Error("The course API response does not contain recognizable class sections.");
   return [...result.values()];
+}
+
+export function normalizePlannedCourseCodes(courses: PlannedCourse[]): PlannedCourse[] {
+  const codes = courses.map((course) => course.code.replace(/^(\S+\s+)(\d{3}[A-Z]?0?)$/i, (_, subject: string, number: string) => `${subject}${normalizeCourseNumber(number)}`));
+  const counts = new Map<string, number>();
+  for (const code of codes) counts.set(code, (counts.get(code) ?? 0) + 1);
+  return courses.map((course, index) => counts.get(codes[index]) === 1 && codes[index] !== course.code ? { ...course, code: codes[index] } : course);
 }
 
 function minutes(value: string): number | null {

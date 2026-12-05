@@ -25,6 +25,8 @@ export async function useCourseFixtures(page: Page) {
     await route.fulfill({ json: !subject || subject === 'ICS' ? [
       section('3140', 'Software Engineering I', '12345'),
       section('3110', 'Algorithms', '12346'),
+      section('111L0', 'Fictional Computing Lab', '12347'),
+      section('310', 'Fictional Computing Course', '12348'),
     ] : [] });
   });
   await page.route('**/api/planner/terms', async (route) => {

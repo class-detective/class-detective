@@ -67,9 +67,7 @@ export default function CourseInfo({
 
         {!loading && !error && !course && (
           <StatusMessage>
-            {wanted
-              ? `${wanted.subject} ${wanted.courseNumber} isn't offered in ${SEMESTER_LABEL}, or isn't in our course list yet.`
-              : "That doesn't look like a course code."}{" "}
+            Course not found.{" "}
             <Link
               href="/courses"
               className="font-semibold text-[#278447] hover:underline"
