@@ -11,15 +11,21 @@ test.describe('saved transcripts', () => {
     await upload.goto();
     await upload.verifyNoSavedTranscript();
     await upload.uploadPdfTranscript();
-    await upload.saveToProfile();
-    await upload.verifySavedTranscript('sample-transcript-2.pdf', 'PDF');
+    const [saveRequest] = await Promise.all([
+      page.waitForRequest((request) => request.method() === 'PUT' && new URL(request.url()).pathname === '/api/transcript'),
+      upload.saveToProfile(),
+    ]);
+    const payload = saveRequest.postDataJSON();
+    expect(Object.keys(payload).sort()).toEqual(['sourceType', 'transcript']);
+    expect(Object.keys(payload.transcript).sort()).toEqual(['courses', 'schemaVersion']);
+    await upload.verifySavedTranscript('transcript.pdf', 'PDF');
 
     await page.reload();
-    await upload.verifySavedTranscript('sample-transcript-2.pdf', 'PDF');
+    await upload.verifySavedTranscript('transcript.pdf', 'PDF');
 
     const saved = await (await page.request.get('/api/transcript')).json();
-    expect(saved.transcript).toMatchObject({ sourceType: 'pdf', fileName: 'sample-transcript-2.pdf' });
-    expect(saved.transcript.transcript.student).toMatchObject({ firstName: 'Jane', lastName: 'Sample' });
+    expect(saved.transcript).toMatchObject({ sourceType: 'pdf', fileName: 'transcript.pdf' });
+    expect(Object.keys(saved.transcript.transcript).sort()).toEqual(['courses', 'schemaVersion']);
 
     const history = await (await page.request.get('/api/eligibility/history')).json();
     expect(history.source).toBe('account');
@@ -58,5 +64,6 @@ test.describe('saved transcripts', () => {
 
 test('the transcript API requires a signed-in student', async ({ request }) => {
   expect((await request.get('/api/transcript')).status()).toBe(401);
+  expect((await request.put('/api/transcript', { data: {} })).status()).toBe(401);
   expect((await request.delete('/api/transcript')).status()).toBe(401);
 });
