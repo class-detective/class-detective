@@ -4,7 +4,7 @@ import type { SemesterPlan } from '../app/planner/types';
 import { AboutPage, CourseBrowserPage, CourseDetailsPage, LandingPage } from './pages/PublicPages';
 import { PlannerPage } from './pages/PlannerPage';
 import { UploadPage } from './pages/UploadPage';
-import { FriendPage, FriendsPage } from './pages/FriendsPages';
+import { FriendPage, FriendRequestsPage, FriendsPage } from './pages/FriendsPages';
 
 test('landing page links to about', async ({ page }) => {
   const landing = new LandingPage(page);
@@ -118,6 +118,27 @@ test.describe('signed-in workflows', () => {
     const friends = new FriendsPage(page);
     await friends.goto();
     await friends.verifyLookupFeedback();
+  });
+
+  test('friend requests page displays and accepts incoming requests', async ({ page }) => {
+    const requester = { id: 'requester-1', name: 'Riley Cruz', major: 'Computer Science' };
+    await page.route('**/api/friends', async (route) => {
+      if (route.request().method() === 'GET') {
+        await route.fulfill({ json: { friendCode: '123456', friends: [], incoming: [requester], outgoing: [] } });
+        return;
+      }
+
+      expect(route.request().postDataJSON()).toMatchObject({ action: 'accept', userId: requester.id });
+      await route.fulfill({ json: { friends: [requester], incoming: [], outgoing: [] } });
+    });
+
+    const requests = new FriendRequestsPage(page);
+    await requests.goto();
+    await requests.verifyAvailable();
+    await expect(page.getByText(requester.name, { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Accept', exact: true }).click();
+    await expect(page.getByRole('status')).toContainText(`You and ${requester.name} are now friends.`);
+    await expect(page.getByText('No incoming requests right now.', { exact: true })).toBeVisible();
   });
 
   test('development friend preview switches views and shares and revokes a plan', async ({ page }) => {

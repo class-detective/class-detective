@@ -1,4 +1,4 @@
-import { changeRelationship, FriendServiceError, isValidFriendCode, normalizeFriendCode, type FriendAction, type FriendSnapshot, type Relationships, type Student } from "./friendData";
+import { changeRelationship, FriendServiceError, isValidFriendCode, normalizeFriendCode, type FriendAccountSnapshot, type FriendAction, type FriendSnapshot, type Relationships, type Student } from "./friendData";
 import type { FriendService } from "./friendService";
 
 type MockOptions = {
@@ -40,6 +40,13 @@ export function createMockFriendService({ latencyMs = 350, friendCode = null, st
   }
 
   return {
+    async getSnapshot(): Promise<FriendAccountSnapshot> {
+      await wait();
+      if (friendCode === null) {
+        throw new FriendServiceError("unavailable", "Friend lookup is currently unavailable. Please try again later.");
+      }
+      return { friendCode, ...snapshot() };
+    },
     async getFriendCode() {
       await wait();
       return friendCode;
@@ -55,7 +62,7 @@ export function createMockFriendService({ latencyMs = 350, friendCode = null, st
     },
     async findFriendByCode(value) {
       await wait();
-      if (!isValidFriendCode(value)) throw new FriendServiceError("invalid_code", "Enter a valid eight-character friend code.");
+      if (!isValidFriendCode(value)) throw new FriendServiceError("invalid_code", "Enter a valid six-digit friend code.");
       const code = normalizeFriendCode(value);
       if (friendCode === null) throw new FriendServiceError("unavailable", "Friend lookup is currently unavailable. Please try again later.");
       if (code === normalizeFriendCode(friendCode)) throw new FriendServiceError("self", "You cannot add yourself as a friend.");

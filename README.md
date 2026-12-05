@@ -33,6 +33,10 @@ npm run dev
 
 `npm run db:migrate` applies the schema using the direct connection. The app uses the pooled connection at runtime. For deployment, configure both connection strings in the hosting provider's secret settings and run `npm run db:deploy` before starting the app.
 
+## Friends
+
+The friends page stores unique six-digit friend codes and relationships in PostgreSQL. Codes are assigned when accounts are created; existing accounts receive new codes in the six-digit-code migration. Friend requests are persisted as pending records and become mutual friends when accepted; declining, canceling, or removing a connection deletes that record.
+
 ## Playwright database
 
 Set `PLAYWRIGHT_DATABASE_URL` and `PLAYWRIGHT_DATABASE_URL_POOLED` in `.env.local` to a dedicated test database. Playwright passes these to its Next.js test server as `DATABASE_URL` and `DATABASE_URL_POOLED`, so test requests use the test database rather than the regular app database. Apply migrations with `npm run db:migrate:playwright`, then run `npm run test:e2e`. Tests may leave records in this database; do not point these variables at development or production data.
