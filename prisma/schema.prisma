@@ -23,6 +23,7 @@ model User {
   createdAt            DateTime     @default(now()) @db.Timestamptz(3)
   sessions             Session[]
   coursePlan           CoursePlan?
+  transcript           Transcript?
   friendshipsRequested Friendship[] @relation("FriendshipRequester")
   friendshipsReceived  Friendship[] @relation("FriendshipRecipient")
 }
@@ -66,4 +67,15 @@ model Friendship {
 
   @@index([requesterId, status])
   @@index([recipientId, status])
+}
+
+model Transcript {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @unique @db.Uuid
+  sourceType String   @db.VarChar(3)
+  fileName   String   @db.VarChar(255)
+  data       Json
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 }

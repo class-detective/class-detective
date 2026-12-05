@@ -5,10 +5,13 @@
 //   1. readPdfTextItems(pdfjs, data)    -> positioned text, page by page (uses pdf.js)
 //   2. convertPdfTextToTranscript(pages) -> transcript JSON (pure function)
 //
-// Expected layout: a header with "Student Name:", "Student ID:" and
-// "Institution:", then one table per term introduced by "Term: Fall 2024",
-// with a column header row containing Subject, Course, Level, Title, Grade,
-// and Credit Hours. A "Courses in Progress" heading marks in-progress terms.
+// Two layouts are understood:
+//  - STAR's "Combination Transcript by Semester" (University of Hawai'i), saved
+//    with the browser's "Save as PDF". See convertStarCombination below.
+//  - A generic transcript: a header with "Student Name:", "Student ID:" and
+//    "Institution:", then one table per term introduced by "Term: Fall 2024",
+//    with a column header row containing Subject, Course, Level, Title, Grade,
+//    and Credit Hours. A "Courses in Progress" heading marks in-progress terms.
 
 const SAME_LINE_TOLERANCE = 2; // points; items this close vertically share a line
 const MERGE_GAP = 2.5; // points; items closer than this horizontally are one cell
@@ -103,18 +106,199 @@ function readColumns(cells) {
   return required.every((key) => key in columns) ? columns : null;
 }
 
-/** Puts each cell in the column whose header starts closest to its left. */
-function byColumn(cells, columns) {
+/** Puts each cell in the column whose header starts closest to its left (within `slack` points). */
+function byColumn(cells, columns, slack = 4) {
   const starts = Object.entries(columns).sort((a, b) => a[1] - b[1]);
   const row = {};
   for (const cell of cells) {
     let column = null;
-    for (const [key, x] of starts) if (cell.x >= x - 4) column = key;
+    for (const [key, x] of starts) if (cell.x >= x - slack) column = key;
     if (!column) return null; // something left of the table: not a row
     row[column] = row[column] ? `${row[column]} ${cell.text}` : cell.text;
   }
   return row;
 }
+
+// ---------------------------------------------------------------------------
+// STAR "Combination Transcript by Semester"
+//
+// Header: "Name:", "Banner ID:", "Institution:". Then one "Campus Report by
+// Semester for <campus>" table per campus attended, with columns Campus,
+// Subject, No, Title, Lvl, Credits, Grade, Notes, Focus/Attributes,
+// Actions/Comments; terms are heading lines ("Fall 2023 ...") above their rows.
+// Then a "Transfer Report by Semester" table pairing each transfer course with
+// its UH equivalent (long equivalent titles wrap onto the lines just above and
+// below the row). An "In-Progress Report" at the end repeats current courses
+// and is skipped.
+
+const STAR_TERM = /^(?:Spring|Summer|Fall|Winter)\s+\d{4}(?:\/\d{4})?$/;
+const STAR_CAMPUS = /^[A-Z]{3}$/;
+const STAR_SLACK = 6; // STAR right-aligns numbers, so they can start a few points left of their header
+const SMALL_WORDS = new Set(["a", "an", "and", "as", "at", "by", "for", "from", "in", "into", "is", "of", "on", "or", "since", "the", "to", "vs", "with"]);
+
+/** STAR's fonts make PDF text gain spaces after f, m, v, w and y ("Softw are", "Nam e"). This removes them. */
+export function fixSplitWords(text) {
+  const words = [];
+  for (const part of text.split(" ")) {
+    const previous = words.at(-1);
+    const previousWord = previous?.match(/[A-Za-z]+$/)?.[0] ?? "";
+    const nextWord = part.match(/^[a-z]+/)?.[0];
+    const isSplit = /[fmvwy]$/.test(previousWord) && nextWord && !SMALL_WORDS.has(previousWord.toLowerCase()) && !SMALL_WORDS.has(nextWord);
+    if (isSplit) words[words.length - 1] = previous + part;
+    else words.push(part);
+  }
+  return words.join(" ");
+}
+
+const squash = (text) => text.replace(/\s+/g, "");
+
+/** True when the PDF is a STAR combination report (either sort order). */
+function isStarCombination(lines) {
+  return lines.some(({ cells }) => /^(?:CampusReportbySemesterfor|TransferReportbySemesterfor|CombinationReportbyDepartment)/i.test(squash(cells.map((cell) => cell.text).join(""))));
+}
+
+/** Value of a header label such as "Banner ID:", which STAR puts in its own cell or at the start of the value's cell. */
+function starLabel(cells, label) {
+  for (const [index, cell] of cells.entries()) {
+    const text = squash(cell.text).toLowerCase();
+    if (text === `${label}:`) return cells[index + 1]?.text.trim() || null;
+    if (text.startsWith(`${label}:`)) return cell.text.slice(cell.text.indexOf(":") + 1).trim() || null;
+  }
+  return null;
+}
+
+const CAMPUS_COLUMNS = { campus: "campus", subject: "subject", no: "courseNumber", title: "title", lvl: "level", credits: "credits", grade: "grade", notes: "notes", "focus/attributes": "focus", "actions/comments": "comments" };
+const TRANSFER_COLUMNS = { school: "school", subject: "subject", no: "courseNumber", title: "title", cr: "credits", gr: "grade", campus: "campus", "focus/attributes": "focus", "action*": "action" };
+
+/** Reads a STAR table header row: the campus course table or the transfer table. */
+function readStarColumns(cells) {
+  const names = cells.map((cell) => squash(cell.text).toLowerCase());
+  if (names[0] === "campus" && ["subject", "no", "title", "credits", "grade"].every((name) => names.includes(name))) {
+    const columns = {};
+    names.forEach((name, index) => { if (CAMPUS_COLUMNS[name]) columns[CAMPUS_COLUMNS[name]] = cells[index].x; });
+    return { kind: "campus", columns };
+  }
+  if (names[0] === "school" && names.includes("campus") && names.includes("action*")) {
+    const columns = {};
+    let equivalent = false; // columns after "Campus" describe the UH equivalent
+    names.forEach((name, index) => {
+      const key = TRANSFER_COLUMNS[name];
+      if (!key) return;
+      if (key === "campus") equivalent = true;
+      const isEquivalent = equivalent && ["subject", "courseNumber", "title", "credits"].includes(key);
+      columns[isEquivalent ? `eq${key[0].toUpperCase()}${key.slice(1)}` : key] = cells[index].x;
+    });
+    columns.school = 0; // school names start left of their centered header
+    return { kind: "transfer", columns };
+  }
+  return null;
+}
+
+/** STAR prints "First Middle M. Last"; the last word is the last name. */
+function splitStarName(fullName) {
+  if (fullName.includes(",")) return splitName(fullName);
+  const parts = fullName.split(/\s+/);
+  return parts.length === 1 ? { firstName: parts[0], lastName: "" } : { firstName: parts.slice(0, -1).join(" "), lastName: parts.at(-1) };
+}
+
+function convertStarCombination(pageLines) {
+  let name = null;
+  let studentId = null;
+  let institution = null;
+  let section = null; // "campus" | "transfer" | null (skip)
+  let table = null;
+  let term = null;
+  const courses = [];
+
+  for (const allLines of pageLines) {
+    const lines = allLines.map(({ y, cells }) => ({ y, cells: cells.map((cell) => ({ ...cell, text: fixSplitWords(cell.text) })) }));
+    for (const [index, { y, cells }] of lines.entries()) {
+      const flat = squash(cells.map((cell) => cell.text).join(""));
+
+      name ??= starLabel(cells, "name");
+      studentId ??= starLabel(cells, "bannerid");
+      institution ??= starLabel(cells, "institution");
+
+      if (/^CombinationReportbyDepartment/i.test(flat)) {
+        throw new Error("This is STAR's Combination Transcript by Department. Please upload the Combination Transcript by Semester instead.");
+      }
+      if (/^CampusReportbySemesterfor/i.test(flat)) { section = "campus"; table = null; continue; }
+      if (/^TransferReportbySemesterfor/i.test(flat)) { section = "transfer"; table = null; continue; }
+      if (/In-ProgressReport$|^In-ProgressCourses|^SummaryofTransferWork|^\.?:?EndofRecord/i.test(flat)) {
+        if (/In-Progress/i.test(flat)) section = null;
+        table = null;
+        continue;
+      }
+      if (!section) continue;
+
+      const header = readStarColumns(cells);
+      if (header) { table = header.kind === section ? header : null; continue; }
+      if (!table) continue;
+
+      if (STAR_TERM.test(cells[0]?.text ?? "")) {
+        term = cells[0].text.replace(/\s+/g, " ");
+        continue;
+      }
+      if (!term) continue;
+
+      const row = byColumn(cells, table.columns, STAR_SLACK);
+      if (!row) continue;
+
+      if (table.kind === "campus") {
+        if (!STAR_CAMPUS.test(row.campus ?? "") || !SUBJECT.test(row.subject ?? "") || !COURSE_NUMBER.test(row.courseNumber ?? "") || !CREDITS.test(row.credits ?? "")) continue;
+        const grade = row.grade?.trim() || null;
+        const inProgress = grade === "***";
+        courses.push({
+          term,
+          subject: row.subject,
+          courseNumber: row.courseNumber,
+          title: row.title ?? "",
+          level: row.level ?? "",
+          credits: Number(row.credits),
+          grade: inProgress ? null : grade,
+          status: inProgress ? "in_progress" : "completed",
+        });
+        continue;
+      }
+
+      // Transfer: keep courses accepted (Action Y) with a numbered UH equivalent;
+      // electives ("ELEC") and courses not accepted don't count toward prerequisites.
+      if (!row.school || row.action !== "Y") continue;
+      if (!SUBJECT.test(row.eqSubject ?? "") || !COURSE_NUMBER.test(row.eqCourseNumber ?? "") || !CREDITS.test(row.eqCredits ?? "")) continue;
+      let title = row.eqTitle ?? "";
+      if (!title) {
+        const isTitleOnly = (line) => line && Math.abs(line.y - y) <= 6 && Object.keys(byColumn(line.cells, table.columns, STAR_SLACK) ?? {}).join() === "eqTitle";
+        title = [lines[index - 1], lines[index + 1]].filter(isTitleOnly).map((line) => line.cells.map((cell) => cell.text).join(" ")).join(" ");
+      }
+      courses.push({
+        term,
+        subject: row.eqSubject,
+        courseNumber: row.eqCourseNumber,
+        title: title || row.title || "",
+        level: "Transfer",
+        credits: Number(row.eqCredits),
+        grade: row.grade?.trim() || null,
+        status: "completed",
+      });
+    }
+  }
+
+  if (!name || !studentId) {
+    throw new Error("Could not find the student name and Banner ID in this STAR transcript.");
+  }
+  if (courses.length === 0) throw new Error("No courses were found in this STAR transcript.");
+
+  return {
+    schemaVersion: "1.0",
+    student: { ...splitStarName(name), studentId },
+    institution: institution ? `University of Hawai'i (${institution})` : "University of Hawai'i",
+    courses,
+  };
+}
+
+// Words any real transcript contains. PDFs made with a PDF printer (for example
+// "Adobe PDF") can store letters as drawings, so their text comes out scrambled.
+const COMMON_WORDS = /\b(?:student|name|id|institution|college|university|transcript|term|fall|spring|summer|course|subject|title|grade|credits?|the|of|and)\b/gi;
 
 /**
  * Converts positioned PDF text into transcript JSON.
@@ -124,6 +308,13 @@ export function convertPdfTextToTranscript(pages) {
   if (!pages.some((items) => items.length > 0)) {
     throw new Error("This PDF has no selectable text. It may be a scanned image; please upload a text-based PDF or a CSV transcript.");
   }
+  const allText = pages.flat().map((item) => item.str).join(" ");
+  if ((allText.match(COMMON_WORDS) ?? []).length < 3) {
+    throw new Error('The text in this PDF can\'t be read. It was probably saved with a PDF printer such as "Adobe PDF" or "Microsoft Print to PDF". Open your transcript in STAR, press Ctrl+P (Cmd+P on a Mac), choose "Save as PDF" as the destination, and upload that file.');
+  }
+
+  const pageLines = pages.map(toLines);
+  if (isStarCombination(pageLines.flat())) return convertStarCombination(pageLines);
 
   let student = null;
   let institution = null;
@@ -131,11 +322,11 @@ export function convertPdfTextToTranscript(pages) {
   let inProgressSection = false;
   const courses = [];
 
-  for (const items of pages) {
+  for (const lines of pageLines) {
     let columns = null;
     let lastCourse = null; // the row a wrapped title line would continue
 
-    for (const { cells } of toLines(items)) {
+    for (const { cells } of lines) {
       const text = cells.map((cell) => cell.text).join("   ");
       const first = cells[0]?.text ?? "";
 

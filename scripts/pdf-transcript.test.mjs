@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
-import { convertPdfTextToTranscript, convertPdfToTranscript } from "./pdf-transcript-converter.mjs";
+import { convertPdfTextToTranscript, convertPdfToTranscript, fixSplitWords } from "./pdf-transcript-converter.mjs";
 
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../tests/fixtures");
 const pdf = (name) => new Uint8Array(readFileSync(resolve(fixtures, name)));
@@ -64,4 +64,33 @@ test("explains scanned PDFs and PDFs without courses", () => {
   assert.throws(() => convertPdfTextToTranscript([[], []]), /no selectable text/);
   assert.throws(() => convertPdfTextToTranscript([[...header(), item("Hello", 54, 600)]]), /No courses were found/);
   assert.throws(() => convertPdfTextToTranscript([[item("Term: Fall 2025", 54, 680), ...columns(667), ...course(654, "ICS", "111", "Intro", "A", "4.000")]]), /student name and ID/);
+});
+
+test("STAR Combination Transcript by Semester: every campus, accepted transfer equivalents, no duplicate in-progress courses", async () => {
+  const transcript = await convertPdfToTranscript(pdfjs, pdf("star-combination-transcript.pdf"));
+  assert.deepEqual(transcript, json("star-combination-transcript.expected.json"));
+  assert.deepEqual(transcript.student, { firstName: "Jane K.", lastName: "Sample", studentId: "0000-0000" });
+  assert.ok(transcript.courses.some((c) => c.subject === "PHYS" && c.courseNumber === "151"), "Honolulu CC courses are included");
+  assert.ok(!transcript.courses.some((c) => c.courseNumber === "ELEC" || c.subject === "COLL"), "electives and courses not accepted are skipped");
+  assert.equal(transcript.courses.filter((c) => c.courseNumber === "311").length, 1, "the In-Progress Report is not counted twice");
+});
+
+test("spaces STAR's fonts add inside words are removed, real spaces are kept", () => {
+  assert.equal(fixSplitWords("Softw are Engineering I"), "Software Engineering I");
+  assert.equal(fixSplitWords("Unof f icial Transcript of y our work"), "Unofficial Transcript of your work");
+  assert.equal(fixSplitWords("Survey of Psychology"), "Survey of Psychology");
+  assert.equal(fixSplitWords("Society and Law in History"), "Society and Law in History");
+  assert.equal(fixSplitWords("Program Structure"), "Program Structure");
+});
+
+test("a PDF whose text is scrambled (saved with a PDF printer) gets a re-save message", () => {
+  const scrambled = "?7=>68K=<L HX -9_9=q= GLK<6R 3HRU=79<=H7 1h: 9} \\~?[3_ @9DA".split(" ").map((str, index) => item(str, 40 + index * 30, 700));
+  assert.throws(() => convertPdfTextToTranscript([scrambled]), /Save as PDF/);
+});
+
+test("STAR's by-Department report asks for the by-Semester one", () => {
+  assert.throws(
+    () => convertPdfTextToTranscript([[item("Name: Jane Sample", 30, 714), item("Banner ID: 0000-0000", 497, 738), item("Combination Report by Department Manoa", 200, 600), item("Fall 2024 Term Course Title Grade", 30, 580)]]),
+    /Combination Transcript by Semester/,
+  );
 });
