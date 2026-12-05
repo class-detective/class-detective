@@ -114,7 +114,7 @@ test.describe('signed-in workflows', () => {
     await upload.uploadPdfTranscript();
   });
 
-  test('friends form reports invalid codes and unavailable lookup', async ({ page }) => {
+  test('friends form reports invalid and unknown codes', async ({ page }) => {
     const friends = new FriendsPage(page);
     await friends.goto();
     await friends.verifyLookupFeedback();
@@ -137,7 +137,7 @@ test.describe('signed-in workflows', () => {
     await requests.verifyAvailable();
     await expect(page.getByText(requester.name, { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Accept', exact: true }).click();
-    await expect(page.getByRole('status')).toContainText(`You and ${requester.name} are now friends.`);
+    await expect(page.getByRole('status').filter({ hasText: `You and ${requester.name} are now friends.` })).toBeVisible();
     await expect(page.getByText('No incoming requests right now.', { exact: true })).toBeVisible();
   });
 
