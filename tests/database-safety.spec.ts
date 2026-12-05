@@ -3,6 +3,7 @@ import type { Client } from 'pg';
 import { deleteTestAccounts, getTestDatabaseUrls } from './fixtures/database';
 
 const env = {
+  NODE_ENV: 'test' as const,
   PLAYWRIGHT_DATABASE_URL: 'postgres://testing:password@db.prisma.io:5432/postgres',
   PLAYWRIGHT_DATABASE_URL_POOLED: 'postgres://testing:password@pooled.db.prisma.io:5432/postgres',
   DATABASE_URL: 'postgres://application:password@db.prisma.io:5432/postgres',
