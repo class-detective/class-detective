@@ -1,5 +1,9 @@
 // Helpers for the course info page (/courses/ICS-314).
 
+export function normalizeCourseNumber(value: string): string {
+  return value.trim().toUpperCase().replace(/^(\d{3}[A-Z]?)0$/, "$1");
+}
+
 /** "ICS-314" -> { subject: "ICS", courseNumber: "314" } */
 export function parseCourseKey(
   courseKey: string
@@ -7,14 +11,14 @@ export function parseCourseKey(
   const match = decodeURIComponent(courseKey)
     .trim()
     .toUpperCase()
-    .match(/^([A-Z]{2,5})[-\s]?(\d{3}[A-Z]?)$/);
+    .match(/^([A-Z]{2,5})[-\s]?(\d{3}[A-Z]?0?)$/);
 
-  return match ? { subject: match[1], courseNumber: match[2] } : null;
+  return match ? { subject: match[1], courseNumber: normalizeCourseNumber(match[2]) } : null;
 }
 
 /** Link to a course's info page. */
 export function courseHref(subject: string, courseNumber: string): string {
-  return `/courses/${encodeURIComponent(`${subject}-${courseNumber}`.toUpperCase())}`;
+  return `/courses/${encodeURIComponent(`${subject.trim().toUpperCase()}-${normalizeCourseNumber(courseNumber)}`)}`;
 }
 
 /**
