@@ -35,6 +35,7 @@ test('PostgreSQL preserves account details across independent login sessions', a
     const registration = await request.post('/api/auth/register', { data: student });
     expect(registration.status()).toBe(201);
     const { account } = await registration.json();
+    expect(account.friendCode).toMatch(/^\d{6}$/);
     const profile = {
       id: account.id,
       email: student.email,
@@ -44,10 +45,10 @@ test('PostgreSQL preserves account details across independent login sessions', a
     expect(account).toMatchObject(profile);
 
     const stored = await database.query(
-      'SELECT "id", "email", "fullName", "major" FROM "User" WHERE "email" = $1',
+      'SELECT "id", "email", "fullName", "major", "friendCode" FROM "User" WHERE "email" = $1',
       [student.email],
     );
-    expect(stored.rows).toEqual([profile]);
+    expect(stored.rows).toEqual([{ ...profile, friendCode: account.friendCode }]);
 
     const logout = await request.delete('/api/auth/session');
     expect(logout.status()).toBe(204);
@@ -67,6 +68,77 @@ test('PostgreSQL preserves account details across independent login sessions', a
       await freshSession.delete('/api/auth/session');
     } finally {
       await freshSession.dispose();
+    }
+  }
+});
+
+test('PostgreSQL assigns six-digit friend codes and persists friendship requests', async ({ request, playwright, baseURL, student, database }) => {
+  const secondSession = await playwright.request.newContext({ baseURL });
+
+  try {
+    const firstRegistration = await request.post('/api/auth/register', { data: student });
+    expect(firstRegistration.status()).toBe(201);
+    const { account: firstAccount } = await firstRegistration.json();
+
+    const secondStudent = {
+      ...student,
+      fullName: 'Playwright Friend Student',
+      email: `friend-${student.email}`,
+    };
+    const secondRegistration = await secondSession.post('/api/auth/register', { data: secondStudent });
+    expect(secondRegistration.status()).toBe(201);
+    const { account: secondAccount } = await secondRegistration.json();
+
+    expect(firstAccount.friendCode).toMatch(/^\d{6}$/);
+    expect(secondAccount.friendCode).toMatch(/^\d{6}$/);
+    expect(secondAccount.friendCode).not.toBe(firstAccount.friendCode);
+
+    const lookup = await request.post('/api/friends', {
+      data: { action: 'find', code: secondAccount.friendCode },
+    });
+    expect(lookup.status()).toBe(200);
+    expect(await lookup.json()).toMatchObject({
+      student: { id: secondAccount.id },
+      relationship: 'none',
+    });
+
+    const sent = await request.post('/api/friends', {
+      data: { action: 'send', userId: secondAccount.id },
+    });
+    expect(sent.status()).toBe(200);
+    expect((await sent.json()).outgoing.map(({ id }: { id: string }) => id)).toContain(secondAccount.id);
+
+    const incoming = await secondSession.get('/api/friends');
+    expect(incoming.status()).toBe(200);
+    expect((await incoming.json()).incoming.map(({ id }: { id: string }) => id)).toContain(firstAccount.id);
+
+    const accepted = await secondSession.post('/api/friends', {
+      data: { action: 'accept', userId: firstAccount.id },
+    });
+    expect(accepted.status()).toBe(200);
+    expect((await accepted.json()).friends.map(({ id }: { id: string }) => id)).toContain(firstAccount.id);
+
+    const firstSnapshot = await request.get('/api/friends');
+    expect((await firstSnapshot.json()).friends.map(({ id }: { id: string }) => id)).toContain(secondAccount.id);
+
+    const removed = await request.post('/api/friends', {
+      data: { action: 'remove', userId: secondAccount.id },
+    });
+    expect(removed.status()).toBe(200);
+    expect((await removed.json()).friends).toEqual([]);
+  } finally {
+    try {
+      await request.delete('/api/auth/session');
+      await secondSession.delete('/api/auth/session');
+    } finally {
+      try {
+        await database.query(
+          'DELETE FROM "User" WHERE "email" = ANY($1::varchar[])',
+          [[student.email, `friend-${student.email}`]],
+        );
+      } finally {
+        await secondSession.dispose();
+      }
     }
   }
 });

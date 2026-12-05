@@ -15,10 +15,16 @@ export class FriendsPage extends BasePage {
   async verifyLookupFeedback() {
     await this.page.getByRole('textbox', { name: 'Friend code', exact: true }).fill('ABC');
     await this.page.getByRole('button', { name: 'Find friend', exact: true }).click();
-    await expect(this.page.getByRole('alert').filter({ hasText: 'Enter a valid eight-character friend code.' })).toBeVisible();
-    await this.page.getByRole('textbox', { name: 'Friend code', exact: true }).fill('TEST-1234');
+    await expect(this.page.getByRole('alert').filter({ hasText: 'Enter a valid six-digit friend code.' })).toBeVisible();
+    await this.page.getByRole('textbox', { name: 'Friend code', exact: true }).fill('987654');
     await this.page.getByRole('button', { name: 'Find friend', exact: true }).click();
     await expect(this.page.getByRole('alert').filter({ hasText: /Friend lookup is currently unavailable|No student found/ })).toBeVisible();
+  }
+}
+
+export class FriendRequestsPage extends BasePage {
+  constructor(page: Page) {
+    super(page, '/friends/requests', 'Friend Requests');
   }
 }
 
