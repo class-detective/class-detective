@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { readAcademicSummary, readFriendsSummary, readSavedPlans } from "./dashboardData";
 
 type AccountProfile = {
   email: string;
@@ -40,22 +41,65 @@ function readProfile(value: unknown): AccountProfile | null {
   };
 }
 
-type CompletedCourse = {
-  code: string;
-  name: string;
-};
+type LoadState<T> =
+  | { status: "loading" }
+  | { status: "ready"; data: T }
+  | { status: "error" };
 
-type Friend = {
-  id: string;
-  name: string;
-};
+function useDashboardData<T>(url: string, parse: (value: unknown) => T) {
+  const router = useRouter();
+  const [state, setState] = useState<LoadState<T>>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
 
-type DashboardContentProps = {
-  completedCourses?: CompletedCourse[];
-  friends?: Friend[];
-};
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch(url, { cache: "no-store", signal: controller.signal });
+        if (controller.signal.aborted) return;
+        if (response.status === 401) {
+          router.replace("/login");
+          return;
+        }
+        if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
+        const data = parse(await response.json());
+        if (!controller.signal.aborted) setState({ status: "ready", data });
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          console.error(`Unable to load ${url}:`, error);
+          setState({ status: "error" });
+        }
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [url, parse, router, attempt]);
 
-export default function DashboardContent({ completedCourses = [], friends = [] }: DashboardContentProps) {
+  function retry() {
+    setState({ status: "loading" });
+    setAttempt((previous) => previous + 1);
+  }
+
+  return { state, retry };
+}
+
+const primary = "rounded-xl bg-[#21833c] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#176c30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]";
+const secondary = "rounded-xl border border-[#b7cdbd] px-4 py-2.5 text-sm font-bold text-[#236a3c] transition hover:bg-[#edf4ee] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#236a3c]";
+const panel = "mt-7 rounded-[24px] border border-[#dce9df] bg-white px-6 py-7 shadow-[0_12px_30px_rgba(22,62,43,0.06)] sm:px-8";
+const previewLimit = 5;
+
+function SectionFeedback({ status, label, retry }: { status: "loading" | "error"; label: string; retry: () => void }) {
+  return status === "loading" ? (
+    <p role="status" className="mt-5 text-sm text-[#516f62]">Loading {label}...</p>
+  ) : (
+    <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f0caca] bg-[#fff0f0] p-4">
+      <p role="alert" className="text-sm text-[#991b1b]">Unable to load {label}.</p>
+      <button type="button" className={secondary} onClick={retry}>Try again</button>
+    </div>
+  );
+}
+
+export default function DashboardContent() {
   const router = useRouter();
   const [profileState, setProfileState] = useState<ProfileState>({ status: "loading" });
 
@@ -114,21 +158,23 @@ export default function DashboardContent({ completedCourses = [], friends = [] }
     );
   }
 
-  const { profile } = profileState;
+  return <DashboardOverview key={profileState.profile.email} profile={profileState.profile} />;
+}
+
+function DashboardOverview({ profile }: { profile: AccountProfile }) {
+  const academic = useDashboardData("/api/transcript", readAcademicSummary);
+  const social = useDashboardData("/api/friends", readFriendsSummary);
+  const planner = useDashboardData("/api/planner", readSavedPlans);
   const displayName = profile.fullName?.trim() || "Student";
   const displayMajor = profile.major?.trim() || "Not provided yet";
+  const history = academic.state.status === "ready" ? academic.state.data : null;
+  const friends = social.state.status === "ready" ? social.state.data : null;
+  const plans = planner.state.status === "ready" ? planner.state.data : null;
 
   const stats = [
-    {
-      label: "Completed Courses",
-      value: completedCourses.length,
-      icon: "/images/features/clipboard-check.png",
-    },
-    {
-      label: "Friends",
-      value: friends.length,
-      icon: "/images/features/handshake.png",
-    },
+    { label: "Completed Courses", value: history?.completedCourses.length, status: academic.state.status, icon: "/images/features/clipboard-check.png" },
+    { label: "Friends", value: friends?.friends.length, status: social.state.status, icon: "/images/features/handshake.png" },
+    { label: "Saved Semester Plans", value: plans?.length, status: planner.state.status, icon: "/images/features/layers.png" },
   ];
 
   return (
@@ -139,7 +185,7 @@ export default function DashboardContent({ completedCourses = [], friends = [] }
             Your Dashboard
           </h1>
           <p className="mt-3 max-w-[720px] text-base leading-relaxed text-[#516f62] sm:text-lg">
-            An overview of your account, academic history, and friends.
+            An overview of your account, academic history, friends, and semester plans.
           </p>
         </div>
       </section>
@@ -163,77 +209,115 @@ export default function DashboardContent({ completedCourses = [], friends = [] }
           </div>
         </section>
 
-        <section aria-label="Academic summary" className="mt-6 grid gap-4 sm:grid-cols-2">
+        <section aria-label="Academic summary" className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {stats.map((stat) => (
             <div key={stat.label} className="flex items-center gap-4 rounded-[20px] border border-[#dce9df] bg-white px-5 py-5 shadow-[0_10px_25px_rgba(22,62,43,0.05)]">
               <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#e4f3e6]">
                 <Image src={stat.icon} alt="" width={29} height={29} className="h-[29px] w-[29px] object-contain" />
               </div>
               <div>
-                <p className="text-3xl font-extrabold leading-none">{stat.value}</p>
+                <p data-testid={`dashboard-stat-${stat.label.toLowerCase().replaceAll(" ", "-")}`} className="text-3xl font-extrabold leading-none">{stat.value ?? "—"}</p>
                 <p className="mt-1.5 text-sm font-semibold text-[#516f62]">{stat.label}</p>
+                {stat.status !== "ready" && <p className="mt-1 text-xs text-[#516f62]">{stat.status === "loading" ? "Loading..." : "Unavailable"}</p>}
               </div>
             </div>
           ))}
         </section>
 
-        <section aria-labelledby="friends-title" className="mt-8 rounded-[24px] border border-[#dce9df] bg-white px-6 py-7 shadow-[0_12px_30px_rgba(22,62,43,0.06)] sm:px-8">
-          <h2 id="friends-title" className="text-2xl font-extrabold tracking-tight">Friends &amp; Shared Plans</h2>
+        <section aria-labelledby="friends-title" className={panel}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="friends-title" className="text-2xl font-extrabold tracking-tight">Friends &amp; Shared Plans</h2>
+            <div className="flex flex-wrap gap-3">
+              <Link href="/friends/requests" className={secondary}>Friend requests{friends && friends.incomingCount > 0 ? ` (${friends.incomingCount})` : ""}</Link>
+              <Link href="/friends" className={primary}>View friends</Link>
+            </div>
+          </div>
           <div className="mt-3 h-1 w-14 rounded-full bg-[#64b66a]" aria-hidden="true" />
-          {friends.length === 0 ? (
+          {social.state.status !== "ready" ? (
+            <SectionFeedback status={social.state.status} label="friends" retry={social.retry} />
+          ) : social.state.data.friends.length === 0 ? (
             <div className="mt-5 flex items-start gap-4 rounded-xl bg-[#f5faf5] px-4 py-5">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#e4f3e6]">
                 <Image src="/images/features/handshake.png" alt="" width={28} height={28} className="h-7 w-7 object-contain" />
               </div>
               <div>
                 <p className="font-bold">Plan together</p>
-                <p className="mt-1 text-sm leading-relaxed text-[#516f62]">
-                  You haven&apos;t added any friends yet!
-                </p>
-                <details className="group mt-2">
-                  <summary className="cursor-pointer text-sm font-semibold text-[#236a3c] underline underline-offset-2 hover:text-[#174d2d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#236a3c]">
-                    Click here to learn how.
-                  </summary>
-                  <p className="mt-2 text-sm leading-relaxed text-[#516f62]">
-                    A tutorial will go here in the future.
-                  </p>
-                </details>
+                <p className="mt-1 text-sm leading-relaxed text-[#516f62]">You haven&apos;t added any friends yet. Visit your Friends page to enter a friend code or accept a request.</p>
               </div>
             </div>
           ) : (
-            <ul className="mt-5 divide-y divide-[#e5eee7]">
-              {friends.map((friend) => (
-                <li key={friend.id} className="py-4 font-bold">{friend.name}</li>
-              ))}
-            </ul>
+            <>
+              <ul className="mt-5 divide-y divide-[#e5eee7]">
+                {social.state.data.friends.slice(0, previewLimit).map((friend) => (
+                  <li key={friend.id} className="py-4">
+                    <p className="break-words font-bold">{friend.name}</p>
+                    <p className="mt-1 break-words text-sm text-[#516f62]">{friend.major}</p>
+                  </li>
+                ))}
+              </ul>
+              {social.state.data.friends.length > previewLimit && <p className="mt-2 text-sm text-[#516f62]">Showing {previewLimit} of {social.state.data.friends.length} friends.</p>}
+            </>
           )}
+          <p className="mt-4 rounded-xl bg-[#f5faf5] p-3 text-sm text-[#516f62]">Shared semester plans are not available yet. Adding a friend does not grant access to your plans.</p>
         </section>
 
-        <section aria-labelledby="completed-courses-title" className="mt-7 rounded-[24px] border border-[#dce9df] bg-white px-6 py-7 shadow-[0_12px_30px_rgba(22,62,43,0.06)] sm:px-8">
+        <section aria-labelledby="completed-courses-title" className={panel}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="completed-courses-title" className="text-2xl font-extrabold tracking-tight">Completed Courses</h2>
-            <Link href="/upload" className="rounded-xl bg-[#21833c] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#176c30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]">
-              Upload transcript
-            </Link>
+            <div className="flex flex-wrap gap-3">
+              <Link href="/academic-history" className={secondary}>View Academic History</Link>
+              <Link href="/upload" className={primary}>{history?.hasTranscript ? "Manage transcript" : "Upload transcript"}</Link>
+            </div>
           </div>
           <div className="mt-3 h-1 w-14 rounded-full bg-[#64b66a]" aria-hidden="true" />
-          {completedCourses.length === 0 ? (
-            <p className="mt-5 text-sm text-[#516f62]">
-              No completed courses to display yet.{" "}
-              <Link href="/upload" className="font-bold text-[#287344] hover:underline">Upload your transcript</Link> to add them.
-            </p>
+          {academic.state.status !== "ready" ? (
+            <SectionFeedback status={academic.state.status} label="academic history" retry={academic.retry} />
+          ) : !academic.state.data.hasTranscript ? (
+            <p className="mt-5 text-sm text-[#516f62]">No transcript saved yet. Upload a transcript to see your academic history.</p>
+          ) : academic.state.data.completedCourses.length === 0 ? (
+            <p className="mt-5 text-sm text-[#516f62]">Your saved transcript contains no completed courses yet.</p>
           ) : (
-            <ul className="mt-5 divide-y divide-[#e5eee7]">
-              {completedCourses.map((course) => (
-                <li key={course.code} className="flex flex-wrap items-center justify-between gap-3 py-4">
-                  <div>
-                    <p className="font-bold">{course.code}</p>
-                    <p className="mt-1 text-sm text-[#516f62]">{course.name}</p>
-                  </div>
-                  <span className="rounded-full bg-[#edf6ee] px-3 py-1 text-xs font-bold text-[#287346]">Completed</span>
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className="mt-5 divide-y divide-[#e5eee7]">
+                {academic.state.data.completedCourses.slice(0, previewLimit).map((course, index) => (
+                  <li key={`${course.term}-${course.code}-${index}`} className="flex flex-wrap items-center justify-between gap-3 py-4">
+                    <div className="min-w-0">
+                      <p className="font-bold">{course.code}</p>
+                      <p className="mt-1 break-words text-sm text-[#516f62]">{course.name}</p>
+                      <p className="mt-1 text-xs text-[#698578]">{course.term}</p>
+                    </div>
+                    <span className="rounded-full bg-[#edf6ee] px-3 py-1 text-xs font-bold text-[#287346]">Completed</span>
+                  </li>
+                ))}
+              </ul>
+              {academic.state.data.completedCourses.length > previewLimit && <p className="mt-2 text-sm text-[#516f62]">Showing {previewLimit} of {academic.state.data.completedCourses.length} completed courses.</p>}
+            </>
+          )}
+          {history && history.inProgressCount > 0 && <p className="mt-4 text-sm text-[#516f62]">{history.inProgressCount} {history.inProgressCount === 1 ? "course" : "courses"} in progress. View your academic history for the full record.</p>}
+        </section>
+
+        <section aria-labelledby="saved-plans-title" className={panel}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="saved-plans-title" className="text-2xl font-extrabold tracking-tight">Saved Semester Plans</h2>
+            <Link href="/planner" className={primary}>Open planner</Link>
+          </div>
+          <div className="mt-3 h-1 w-14 rounded-full bg-[#64b66a]" aria-hidden="true" />
+          {planner.state.status !== "ready" ? (
+            <SectionFeedback status={planner.state.status} label="semester plans" retry={planner.retry} />
+          ) : planner.state.data.length === 0 ? (
+            <p className="mt-5 text-sm text-[#516f62]">No saved semester plans yet. Open the planner to start planning your courses.</p>
+          ) : (
+            <>
+              <ul className="mt-5 divide-y divide-[#e5eee7]">
+                {planner.state.data.slice(0, previewLimit).map((semester, index) => (
+                  <li key={`${semester.term}-${semester.year}-${index}`} className="flex flex-wrap items-center justify-between gap-3 py-4">
+                    <p className="font-bold">{semester.term} {semester.year}</p>
+                    <p className="text-sm text-[#516f62]">{semester.courses.length} {semester.courses.length === 1 ? "course" : "courses"} · {Number(semester.courses.reduce((sum, course) => sum + course.credits, 0).toFixed(2))} planned credits</p>
+                  </li>
+                ))}
+              </ul>
+              {planner.state.data.length > previewLimit && <p className="mt-2 text-sm text-[#516f62]">Showing {previewLimit} of {planner.state.data.length} saved semester plans.</p>}
+            </>
           )}
         </section>
       </div>
