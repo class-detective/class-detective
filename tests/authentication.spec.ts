@@ -2,14 +2,10 @@ import { test, expect } from './fixtures/student';
 import { DashboardPage, LoginPage, SignupPage } from './pages/AuthPages';
 
 test('registration form creates an account and displays its profile', async ({ page, student }) => {
-  try {
-    const signup = new SignupPage(page);
-    await signup.goto();
-    await signup.register(student);
-    await new DashboardPage(page).verifyProfile(student);
-  } finally {
-    await page.request.delete('/api/auth/session');
-  }
+  const signup = new SignupPage(page);
+  await signup.goto();
+  await signup.register(student);
+  await new DashboardPage(page).verifyProfile(student);
 });
 
 test('login and logout work with an existing account', async ({ page, signedIn }) => {
