@@ -22,6 +22,13 @@ export default function SignupPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [formError, setFormError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [majorSearch, setMajorSearch] = useState("");
+  const [selectedMajor, setSelectedMajor] = useState("");
+  const [majorDropdownOpen, setMajorDropdownOpen] = useState(false);
+
+  const filteredMajors = MAJORS.filter((major) =>
+    major.toLowerCase().includes(majorSearch.toLowerCase())
+  );
 
   function clearFeedback() {
     setFormError("");
@@ -32,7 +39,7 @@ export default function SignupPage() {
 
     const formData = new FormData(event.currentTarget);
     const fullName = String(formData.get("fullName") ?? "").trim().replace(/\s+/g, " ");
-    const major = String(formData.get("major") ?? "");
+    const major = selectedMajor;
     const email = String(formData.get("email") ?? "").trim();
     const confirmEmail = String(formData.get("confirmEmail") ?? "").trim();
     const password = String(formData.get("password") ?? "");
@@ -99,6 +106,7 @@ export default function SignupPage() {
             alt=""
             width={270}
             height={270}
+            loading="eager"
             className="absolute left-[30px] top-[116px] h-[270px] w-[270px] -rotate-[8deg] object-contain opacity-[0.40]"
           />
           <Image
@@ -106,6 +114,7 @@ export default function SignupPage() {
             alt=""
             width={270}
             height={270}
+            loading="eager"
             className="absolute right-0 top-[86px] h-[270px] w-[270px] rotate-[8deg] object-contain opacity-[0.40]"
           />
         </div>
@@ -145,23 +154,94 @@ export default function SignupPage() {
             </div>
 
             <div>
-              <label htmlFor="signup-major" className="mb-2 block text-sm font-bold text-[#17382e]">
+              <label
+                htmlFor="signup-major"
+                className="mb-2 block text-sm font-bold text-[#17382e]"
+              >
                 Major
               </label>
-              <select
-                id="signup-major"
-                name="major"
-                required
-                defaultValue=""
-                onChange={clearFeedback}
-                className="block h-14 w-full rounded-xl border border-[#bfcec5] bg-[#fbfdfb] px-4 py-3 text-base text-[#17382e] outline-none transition-colors focus:border-[#278447] focus:ring-2 focus:ring-[#278447]/20"
-              >
-                <option value="" disabled>Select your major</option>
-                {MAJORS.map((major) => (
-                  <option key={major} value={major}>{major}</option>
-                ))}
-              </select>
+
+              <div className="relative">
+                <input
+                  id="signup-major"
+                  type="text"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={majorDropdownOpen}
+                  aria-controls="major-options"
+                  autoComplete="off"
+                  required
+                  value={majorDropdownOpen ? majorSearch : selectedMajor}
+                  placeholder="Search for your major..."
+                  onFocus={() => {
+                    setMajorSearch("");
+                    setMajorDropdownOpen(true);
+                  }}
+                  onBlur={() => {
+                    setTimeout(() => {
+                      setMajorDropdownOpen(false);
+                      setMajorSearch("");
+                    }, 150);
+                  }}
+                  onChange={(event) => {
+                    setMajorSearch(event.target.value);
+                    setSelectedMajor("");
+                    setMajorDropdownOpen(true);
+                    clearFeedback();
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      setMajorDropdownOpen(false);
+                      setMajorSearch("");
+                    }
+
+                    if (event.key === "Enter" && filteredMajors.length > 0) {
+                      event.preventDefault();
+                      setSelectedMajor(filteredMajors[0]);
+                      setMajorSearch("");
+                      setMajorDropdownOpen(false);
+                      clearFeedback();
+                    }
+                  }}
+                  className="block h-14 w-full rounded-xl border border-[#bfcec5] bg-[#fbfdfb] px-4 py-3 text-base text-[#17382e] outline-none transition-colors placeholder:text-[#82968c] focus:border-[#278447] focus:ring-2 focus:ring-[#278447]/20"
+                />
+
+                {majorDropdownOpen && (
+                  <div
+                    id="major-options"
+                    role="listbox"
+                    className="absolute z-30 mt-2 max-h-60 w-full overflow-y-auto rounded-xl border border-[#dbe6df] bg-white py-2 shadow-lg"
+                  >
+                    {filteredMajors.length > 0 ? (
+                      filteredMajors.map((major) => (
+                        <button
+                          key={major}
+                          type="button"
+                          role="option"
+                          aria-selected={selectedMajor === major}
+                          onClick={() => {
+                            setSelectedMajor(major);
+                            setMajorSearch("");
+                            setMajorDropdownOpen(false);
+                            clearFeedback();
+                          }}
+                          className="block w-full px-4 py-3 text-left text-sm text-[#17382e] transition-colors hover:bg-[#edf6ef] focus:bg-[#edf6ef] focus:outline-none"
+                        >
+                          {major}
+                        </button>
+                      ))
+                    ) : (
+                      <p className="px-4 py-3 text-sm text-[#82968c]">
+                        No majors found.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <input type="hidden" name="major" value={selectedMajor} />
+              </div>
             </div>
+
 
             <div>
               <label htmlFor="signup-email" className="mb-2 block text-sm font-bold text-[#17382e]">
