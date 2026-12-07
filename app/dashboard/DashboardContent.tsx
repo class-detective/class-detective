@@ -212,15 +212,20 @@ export default function DashboardContent({ completedCourses = [], friends = [] }
         <section aria-labelledby="completed-courses-title" className="mt-7 rounded-[24px] border border-[#dce9df] bg-white px-6 py-7 shadow-[0_12px_30px_rgba(22,62,43,0.06)] sm:px-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="completed-courses-title" className="text-2xl font-extrabold tracking-tight">Completed Courses</h2>
-            <Link href="/upload" className="rounded-xl bg-[#21833c] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#176c30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]">
-              Upload transcript
-            </Link>
+            <div className="flex flex-wrap gap-3">
+              <Link href="/academic-history" className="rounded-xl border border-[#b7cdbd] px-4 py-2.5 text-sm font-bold text-[#236a3c] transition hover:bg-[#edf4ee] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#236a3c]">
+                View Academic History
+              </Link>
+              <Link href="/upload" className="rounded-xl bg-[#21833c] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#176c30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]">
+                Upload transcript
+              </Link>
+            </div>
           </div>
           <div className="mt-3 h-1 w-14 rounded-full bg-[#64b66a]" aria-hidden="true" />
           {completedCourses.length === 0 ? (
             <p className="mt-5 text-sm text-[#516f62]">
-              No completed courses to display yet.{" "}
-              <Link href="/upload" className="font-bold text-[#287344] hover:underline">Upload your transcript</Link> to add them.
+              Review your saved courses on the{" "}
+              <Link href="/academic-history" className="font-bold text-[#287344] hover:underline">Academic History page</Link>.
             </p>
           ) : (
             <ul className="mt-5 divide-y divide-[#e5eee7]">

@@ -33,6 +33,10 @@ npm run dev
 
 `npm run db:migrate` applies the schema using the direct connection. The app uses the pooled connection at runtime. For deployment, configure both connection strings in the hosting provider's secret settings and run `npm run db:deploy` before starting the app.
 
+## Friends
+
+The friends page stores unique six-digit friend codes and relationships in PostgreSQL. Codes are assigned when accounts are created; existing accounts receive new codes in the six-digit-code migration. Friend requests are persisted as pending records and become mutual friends when accepted; declining, canceling, or removing a connection deletes that record.
+
 ## Playwright database
 
 Set `PLAYWRIGHT_DATABASE_URL` and `PLAYWRIGHT_DATABASE_URL_POOLED` in `.env.local` to a dedicated test database. Playwright passes these to its Next.js test server as `DATABASE_URL` and `DATABASE_URL_POOLED`, so test requests use the test database rather than the regular app database. Apply migrations with `npm run db:migrate:playwright`, then run `npm run test:e2e`. Tests may leave records in this database; do not point these variables at development or production data.
@@ -52,6 +56,14 @@ npm run db:deploy
 ```
 
 Prisma loads `.env.local` and `.env` for CLI commands, and the generated Prisma client is refreshed before development and production builds. Course-plan records reference the Prisma-backed `User` model, so deploy the account migrations from PR #78 before this course-plan migration. Planner reads and writes require the migrations to be applied.
+
+## PDF transcripts
+
+`/upload` reads STAR's **Combination Transcript by Semester** (University of Hawaiʻi), saved from the browser with Ctrl+P → **Save as PDF**. Courses from every campus section are included, plus transfer courses accepted with a numbered UH equivalent (recorded as that equivalent, with level `Transfer`); electives, courses not accepted, and the duplicate In-Progress Report are skipped. PDFs made with a PDF printer such as "Adobe PDF" store scrambled text, and the upload explains how to re-save them. The parser is `scripts/pdf-transcript-converter.mjs`; run its tests with `node --test scripts/pdf-transcript.test.mjs`. `tests/fixtures/star-combination-transcript.pdf` uses a fictional student.
+
+## Saved transcripts
+
+Signed-in students can save the transcript they upload on `/upload` to their profile, whether it was a PDF or a CSV. Files are converted in the browser, and only the converted course list (with the original file name and type) is stored, in a `Transcript` record with one per account. Saving again replaces the earlier transcript, and **Remove from profile** deletes it. `/api/transcript` supports `GET`, `PUT` (`{ sourceType: "pdf" | "csv", fileName, transcript }`) and `DELETE`, and validates the transcript on the server. Course eligibility (`/api/eligibility/history`) uses the saved transcript when there is one. Apply the migration with `npm run db:migrate` locally or `npm run db:deploy` when deploying.
 
 ## Learn More
 

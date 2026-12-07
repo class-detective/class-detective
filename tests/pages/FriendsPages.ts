@@ -15,10 +15,24 @@ export class FriendsPage extends BasePage {
   async verifyLookupFeedback() {
     await this.page.getByRole('textbox', { name: 'Friend code', exact: true }).fill('ABC');
     await this.page.getByRole('button', { name: 'Find friend', exact: true }).click();
-    await expect(this.page.getByRole('alert').filter({ hasText: 'Enter a valid eight-character friend code.' })).toBeVisible();
-    await this.page.getByRole('textbox', { name: 'Friend code', exact: true }).fill('TEST-1234');
+    await expect(this.page.getByRole('alert').filter({ hasText: 'Enter a valid six-digit friend code.' })).toBeVisible();
+    await this.page.route('**/api/friends', async (route) => {
+      if (route.request().method() !== 'POST') {
+        await route.continue();
+        return;
+      }
+      expect(route.request().postDataJSON()).toMatchObject({ action: 'find', code: '987654' });
+      await route.fulfill({ status: 404, json: { error: 'No student found with that friend code. Check the code and try again.', code: 'not_found' } });
+    });
+    await this.page.getByRole('textbox', { name: 'Friend code', exact: true }).fill('987654');
     await this.page.getByRole('button', { name: 'Find friend', exact: true }).click();
-    await expect(this.page.getByRole('alert').filter({ hasText: /Friend lookup is currently unavailable|No student found/ })).toBeVisible();
+    await expect(this.page.getByRole('alert').filter({ hasText: 'No student found with that friend code.' })).toBeVisible();
+  }
+}
+
+export class FriendRequestsPage extends BasePage {
+  constructor(page: Page) {
+    super(page, '/friends/requests', 'Friend Requests');
   }
 }
 

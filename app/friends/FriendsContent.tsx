@@ -9,8 +9,6 @@ import { friendRouteKey } from "./[id]/friendPlanService";
 const panel = "rounded-2xl border border-[#d4e2d7] bg-white p-5 shadow-sm sm:p-7";
 const primary = "disabled:cursor-not-allowed disabled:opacity-50 inline-flex items-center justify-center gap-2 rounded-xl bg-[#21833c] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#176c30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]";
 const secondary = "disabled:cursor-not-allowed disabled:opacity-50 inline-flex items-center justify-center gap-2 rounded-xl border border-[#b7cdbd] px-4 py-2.5 text-sm font-semibold text-[#215735] transition hover:bg-[#edf5ee] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]";
-const danger = "disabled:cursor-not-allowed disabled:opacity-50 rounded-lg px-2 py-1.5 text-sm font-semibold text-[#a33d3d] transition hover:bg-[#fff0f0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a33d3d]";
-
 type IconName = "copy" | "search" | "users" | "userPlus" | "trash" | "x" | "lock" | "chevronRight";
 
 function Icon({ name, className = "h-5 w-5" }: { name: IconName; className?: string }) {
@@ -48,14 +46,10 @@ const messages: Record<FriendAction, (name: string) => string> = {
   remove: (name) => `${name} was removed from your friends.`,
 };
 
-type Confirmation =
-  | { action: "remove"; student: Student | null }
-  | { action: "decline" | "cancel"; student: Student };
+type Confirmation = { action: "remove"; student: Student | null };
 
 const confirmationCopy = {
   remove: { title: "Remove friend?", description: (name: string) => `Remove ${name} from your friends? You can send another friend request later.`, button: "Remove friend" },
-  decline: { title: "Decline friend request?", description: (name: string) => `Decline the friend request from ${name}?`, button: "Decline request" },
-  cancel: { title: "Cancel friend request?", description: (name: string) => `Cancel your outgoing friend request to ${name}?`, button: "Cancel request" },
 };
 
 export default function FriendsContent() {
@@ -85,12 +79,10 @@ export default function FriendsContent() {
 
     async function loadFriends() {
       try {
-        const [code, friends, requests] = await Promise.all([
-          service.getFriendCode(), service.getFriends(), service.getFriendRequests(),
-        ]);
+        const result = await service.getSnapshot();
         if (!active) return;
-        setFriendCode(code);
-        setSnapshot({ friends, ...requests });
+        setFriendCode(result.friendCode);
+        setSnapshot(result);
       } catch {
         if (active) setLoadError("Could not load your friends. Please try again.");
       } finally {
@@ -104,7 +96,6 @@ export default function FriendsContent() {
 
   const friends = snapshot?.friends ?? [];
   const incoming = snapshot?.incoming ?? [];
-  const outgoing = snapshot?.outgoing ?? [];
   const foundStudent = lookup?.student;
   const busy = pending !== null;
 
@@ -182,14 +173,6 @@ export default function FriendsContent() {
     }
   }
 
-  function requestConfirmation(student: Student, action: "decline" | "cancel") {
-    if (operation.current) return;
-    setDialogError("");
-    setConfirmation({ student, action });
-    dialog.current?.showModal();
-    cancelButton.current?.focus();
-  }
-
   function chooseFriendToRemove() {
     if (operation.current || friends.length === 0) return;
     setDialogError("");
@@ -228,20 +211,20 @@ export default function FriendsContent() {
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
           <section className={panel} aria-labelledby="friend-code-heading">
             <h2 id="friend-code-heading" className="text-xl font-bold text-[#17382e]">Your friend code</h2>
-            <p className="mt-2 text-sm text-[#516f62]">Share your friend code with others to connect on Class Detective.</p>
+            <p className="mt-2 text-sm text-[#516f62]">Share your six-digit friend code with others to connect on Class Detective.</p>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#edf5ee] p-4">
-              <span className="select-all font-mono text-xl font-extrabold tracking-wider text-[#17382e]">{friendCode ?? "Unavailable"}</span>
+              <span className="select-all font-mono text-xl font-extrabold tracking-[0.2em] text-[#17382e]">{friendCode ?? "Unavailable"}</span>
               <button type="button" onClick={copyFriendCode} disabled={!friendCode} className={secondary}><Icon name="copy" className="h-4 w-4"/>Copy</button>
             </div>
             <p role="status" className="mt-2 text-xs text-[#516f62]">{copyStatus}</p>
           </section>
           <section className={panel} aria-labelledby="friend-search-heading">
             <h2 id="friend-search-heading" className="text-xl font-bold text-[#17382e]">Add a friend</h2>
-            <p className="mt-2 text-sm text-[#516f62]">Enter your friend&apos;s code to find them and send a friend request.</p>
+            <p className="mt-2 text-sm text-[#516f62]">Enter your friend&apos;s six-digit code to find them and send a friend request.</p>
             <form className="mt-4 flex flex-col gap-3 sm:flex-row" onSubmit={(event) => { event.preventDefault(); void findFriend(); }}>
               <div className="relative min-w-0 flex-1">
                 <Icon name="search" className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#82968c]"/>
-                <input ref={searchInput} aria-label="Friend code" aria-invalid={Boolean(lookupError)} disabled={busy} type="text" value={query} onChange={(event) => { setQuery(event.target.value.toUpperCase()); setLookup(null); setLookupError(""); }} placeholder="Enter friend code" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={24} className="w-full rounded-xl border border-[#bfcec5] bg-[#fbfdfb] py-3 pl-11 pr-4 text-sm outline-none placeholder:text-[#82968c] focus:border-[#278447] focus:ring-2 focus:ring-[#278447]/20"/>
+                <input ref={searchInput} aria-label="Friend code" aria-invalid={Boolean(lookupError)} disabled={busy} type="text" inputMode="numeric" value={query} onChange={(event) => { setQuery(event.target.value); setLookup(null); setLookupError(""); }} placeholder="Enter 6-digit friend code" autoComplete="off" spellCheck={false} maxLength={6} className="w-full rounded-xl border border-[#bfcec5] bg-[#fbfdfb] py-3 pl-11 pr-4 text-sm outline-none placeholder:text-[#82968c] focus:border-[#278447] focus:ring-2 focus:ring-[#278447]/20"/>
               </div>
               <button className={`${primary} px-6 disabled:cursor-not-allowed disabled:opacity-50`} type="submit" disabled={busy || !query.trim()}>{pending === "lookup" ? "Finding..." : "Find friend"}</button>
             </form>
@@ -287,13 +270,14 @@ export default function FriendsContent() {
               <h2 id="privacy-heading" className="flex items-center gap-2 text-lg font-bold text-[#215735]"><Icon name="lock"/>Plan privacy</h2>
               <p className="mt-3 text-sm leading-relaxed text-[#516f62]">Adding a friend does not grant access to your semester plans or academic history. Plan sharing is opt-in.</p>
             </section>
-            <section className={panel} aria-labelledby="requests-heading">
-              <div className="flex items-center justify-between gap-2"><h2 id="requests-heading" className="text-lg font-bold">Friend requests</h2><span className="rounded-full bg-[#e4f3e6] px-2.5 py-1 text-xs font-bold text-[#215735]">{incoming.length}</span></div>
-              <h3 className="mt-5 text-sm font-semibold text-[#516f62]">Incoming</h3>
-              {incoming.length === 0 ? <p className="mt-3 rounded-lg bg-[#f5f9f5] p-3 text-sm text-[#516f62]">No incoming requests.</p> : <ul className="mt-2 divide-y divide-[#e0e9e2]">{incoming.map((student) => <li key={student.id} className="py-3"><StudentIdentity student={student}/><div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => void act(student, "accept")} className={`${primary} flex-1`}>{pending === "accept" ? "Accepting..." : "Accept"}</button><button type="button" disabled={busy} onClick={() => requestConfirmation(student, "decline")} className={`${secondary} flex-1`}>Decline</button></div></li>)}</ul>}
-              <h3 className="mt-4 border-t border-[#e0e9e2] pt-4 text-sm font-semibold text-[#516f62]">Sent ({outgoing.length})</h3>
-              {outgoing.length === 0 ? <p className="mt-3 rounded-lg bg-[#f5f9f5] p-3 text-sm text-[#516f62]">No outgoing requests.</p> : <ul className="mt-2 divide-y divide-[#e0e9e2]">{outgoing.map((student) => <li key={student.id} className="py-3"><StudentIdentity student={student}/><div className="mt-3 flex items-center justify-between gap-2"><span className="text-xs font-medium text-[#516f62]">Pending</span><button type="button" disabled={busy} onClick={() => requestConfirmation(student, "cancel")} className={danger}>Cancel request</button></div></li>)}</ul>}
-            </section>
+            <Link href="/friends/requests" className={`${panel} block transition hover:border-[#a8c5ae] hover:bg-[#f9fcf9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]`}>
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-lg font-bold">Friend requests</h2>
+                <span aria-label={`${incoming.length} incoming ${incoming.length === 1 ? "request" : "requests"}`} className="rounded-full bg-[#e4f3e6] px-2.5 py-1 text-xs font-bold tabular-nums text-[#215735]">{incoming.length}</span>
+              </div>
+              <p className="mt-3 text-sm leading-relaxed text-[#516f62]">Review incoming requests and manage requests you&apos;ve sent.</p>
+              <span className="mt-4 inline-flex text-sm font-semibold text-[#215735]">View requests <Icon name="chevronRight" className="h-5 w-5"/></span>
+            </Link>
           </aside>
         </div>
         </>}
@@ -303,7 +287,7 @@ export default function FriendsContent() {
         <div className="p-6 sm:p-7">
           <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff0f0] text-[#a33d3d]"><Icon name="trash" className="h-6 w-6"/></div>
           <h2 id="friend-confirm-title" className="text-xl font-extrabold tracking-tight sm:text-2xl">{confirmation ? confirmationCopy[confirmation.action].title : "Confirm action"}</h2>
-          <p id="friend-confirm-description" className="mt-3 text-sm leading-relaxed text-[#516f62]">{confirmation?.action === "remove" ? "Choose the friend you want to remove, then confirm your selection." : confirmation ? confirmationCopy[confirmation.action].description(confirmation.student.name) : ""}</p>
+          <p id="friend-confirm-description" className="mt-3 text-sm leading-relaxed text-[#516f62]">{confirmation ? "Choose the friend you want to remove, then confirm your selection." : ""}</p>
           {confirmation?.action === "remove" && (
             <fieldset className="mt-4 space-y-2">
               <legend className="sr-only">Choose a friend to remove</legend>
@@ -322,7 +306,7 @@ export default function FriendsContent() {
             </fieldset>
           )}
           {dialogError && <div className="mt-4 space-y-2 rounded-lg border border-[#fecaca] bg-[#fff0f0] p-3 text-sm text-[#991b1b]"><p role="alert">{dialogError}</p><button type="button" disabled={busy} className={secondary} onClick={() => { dialog.current?.close(); refreshFriends(); }}>Refresh friends</button></div>}
-          <div className="mt-6 flex flex-wrap justify-end gap-3"><button ref={cancelButton} type="button" disabled={busy} onClick={() => dialog.current?.close()} className="rounded-lg border border-[#b7cdbd] px-4 py-2.5 text-sm font-bold text-[#102e25] transition hover:bg-[#eaf4ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#236a3c]">{confirmation?.action === "cancel" ? "Keep request" : "Cancel"}</button><button type="button" onClick={() => void confirmAction()} disabled={busy || !confirmation?.student} className="rounded-lg bg-[#a33d3d] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#852e2e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a33d3d] disabled:cursor-not-allowed disabled:opacity-50">{busy ? "Please wait..." : confirmation ? confirmationCopy[confirmation.action].button : "Confirm"}</button></div>
+          <div className="mt-6 flex flex-wrap justify-end gap-3"><button ref={cancelButton} type="button" disabled={busy} onClick={() => dialog.current?.close()} className="rounded-lg border border-[#b7cdbd] px-4 py-2.5 text-sm font-bold text-[#102e25] transition hover:bg-[#eaf4ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#236a3c]">Cancel</button><button type="button" onClick={() => void confirmAction()} disabled={busy || !confirmation?.student} className="rounded-lg bg-[#a33d3d] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#852e2e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a33d3d] disabled:cursor-not-allowed disabled:opacity-50">{busy ? "Please wait..." : confirmation ? confirmationCopy[confirmation.action].button : "Confirm"}</button></div>
         </div>
       </dialog>
     </main>

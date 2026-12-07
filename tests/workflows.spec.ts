@@ -1,9 +1,10 @@
 import { expect, test } from './fixtures/student';
-import { useCourseFixtures } from './fixtures/courses';
+import { plannedYear, useCourseFixtures } from './fixtures/courses';
+import type { SemesterPlan } from '../app/planner/types';
 import { AboutPage, CourseBrowserPage, CourseDetailsPage, LandingPage } from './pages/PublicPages';
 import { PlannerPage } from './pages/PlannerPage';
 import { UploadPage } from './pages/UploadPage';
-import { FriendPage, FriendsPage } from './pages/FriendsPages';
+import { FriendPage, FriendRequestsPage, FriendsPage } from './pages/FriendsPages';
 
 test('landing page links to about', async ({ page }) => {
   const landing = new LandingPage(page);
@@ -32,6 +33,45 @@ test.describe('signed-in workflows', () => {
     await planner.goto();
     await planner.addSemester();
     await planner.addAndRemoveCourse();
+  });
+
+  test('planner normalizes padded lab codes and opens course details', async ({ page }) => {
+    await useCourseFixtures(page);
+    const planner = new PlannerPage(page);
+    await planner.goto();
+    await planner.addSemester();
+
+    const semester = page.getByRole('region', { name: `Spring ${plannedYear}`, exact: true });
+    const search = semester.getByPlaceholder('Search courses...');
+    await search.fill('ICS 310');
+    await expect(semester.getByRole('link', { name: 'Course details for ICS 310 (opens in a new tab)', exact: true })).toHaveAttribute('href', '/courses/ICS-310');
+
+    await search.fill('ICS 111L0');
+    const labLink = semester.getByRole('link', { name: 'Course details for ICS 111L (opens in a new tab)', exact: true });
+    await expect(labLink).toHaveAttribute('href', '/courses/ICS-111L');
+    await semester.getByRole('button', { name: 'Add ICS 111L, CRN 12347', exact: true }).click();
+    await expect(semester.getByRole('button', { name: 'Show planned information for ICS 111L', exact: true })).toBeVisible();
+    await expect(page.getByText('All changes saved', { exact: true })).toBeVisible();
+
+    const saved = await page.request.get('/api/planner');
+    expect(saved.ok()).toBeTruthy();
+    const { semesters } = await saved.json() as { semesters: SemesterPlan[] };
+    expect(semesters[0].courses[0].code).toBe('ICS 111L');
+    semesters[0].courses[0].code = 'ICS 111L0';
+    const legacy = await page.request.put('/api/planner', { data: { semesters } });
+    expect(legacy.ok()).toBeTruthy();
+    await page.reload();
+    await expect(semester.getByRole('button', { name: 'Show planned information for ICS 111L', exact: true })).toBeVisible();
+    await expect(labLink).toHaveAttribute('href', '/courses/ICS-111L');
+
+    const href = await labLink.getAttribute('href');
+    await page.goto(href!);
+    await expect(page.getByRole('heading', { level: 1, name: /ICS 111L.*Fictional Computing Lab/ })).toBeVisible();
+    await expect(page.getByRole('cell', { name: '12347', exact: true })).toBeVisible();
+    await page.goto('/courses/ICS-111L0');
+    await expect(page.getByRole('heading', { level: 1, name: /ICS 111L.*Fictional Computing Lab/ })).toBeVisible();
+    await page.goto('/courses/ICS-310');
+    await expect(page.getByRole('heading', { level: 1, name: /ICS 310.*Fictional Computing Course/ })).toBeVisible();
   });
 
   test('planner stops automatic save retries and offers a manual retry', async ({ page }) => {
@@ -74,10 +114,31 @@ test.describe('signed-in workflows', () => {
     await upload.uploadPdfTranscript();
   });
 
-  test('friends form reports invalid codes and unavailable lookup', async ({ page }) => {
+  test('friends form reports invalid and unknown codes', async ({ page }) => {
     const friends = new FriendsPage(page);
     await friends.goto();
     await friends.verifyLookupFeedback();
+  });
+
+  test('friend requests page displays and accepts incoming requests', async ({ page }) => {
+    const requester = { id: 'requester-1', name: 'Riley Cruz', major: 'Computer Science' };
+    await page.route('**/api/friends', async (route) => {
+      if (route.request().method() === 'GET') {
+        await route.fulfill({ json: { friendCode: '123456', friends: [], incoming: [requester], outgoing: [] } });
+        return;
+      }
+
+      expect(route.request().postDataJSON()).toMatchObject({ action: 'accept', userId: requester.id });
+      await route.fulfill({ json: { friends: [requester], incoming: [], outgoing: [] } });
+    });
+
+    const requests = new FriendRequestsPage(page);
+    await requests.goto();
+    await requests.verifyAvailable();
+    await expect(page.getByText(requester.name, { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Accept', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: `You and ${requester.name} are now friends.` })).toBeVisible();
+    await expect(page.getByText('No incoming requests right now.', { exact: true })).toBeVisible();
   });
 
   test('development friend preview switches views and shares and revokes a plan', async ({ page }) => {

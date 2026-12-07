@@ -2,6 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { config } from "dotenv";
 import { getPrismaClient } from "@/lib/prisma";
+import { generateFriendCode } from "@/lib/friendCodes";
 
 config({ path: [".env.local", ".env"], quiet: true });
 
@@ -96,8 +97,21 @@ async function main() {
   const prisma = getPrismaClient();
 
   try {
+    const existingCodes = await prisma.user.findMany({
+      select: { friendCode: true },
+    });
+    const usedCodes = new Set(existingCodes.map(({ friendCode }) => friendCode));
+    const accountsWithFriendCodes = accounts.map((account) => {
+      let friendCode = generateFriendCode();
+      while (usedCodes.has(friendCode)) {
+        friendCode = generateFriendCode();
+      }
+      usedCodes.add(friendCode);
+      return { ...account, friendCode };
+    });
+
     const result = await prisma.user.createMany({
-      data: accounts,
+      data: accountsWithFriendCodes,
       skipDuplicates: true,
     });
 
