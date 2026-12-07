@@ -13,15 +13,19 @@ datasource db {
 }
 
 model User {
-  id           String    @id @default(uuid()) @db.Uuid
-  email        String    @unique @db.VarChar(254)
-  fullName     String?   @db.VarChar(100)
-  major        String?   @db.VarChar(150)
-  passwordHash String    @db.Char(128)
-  passwordSalt String    @db.Char(32)
-  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
-  sessions     Session[]
-  coursePlan   CoursePlan?
+  id                   String       @id @default(uuid()) @db.Uuid
+  email                String       @unique @db.VarChar(254)
+  fullName             String?      @db.VarChar(100)
+  major                String?      @db.VarChar(150)
+  friendCode           String       @unique @db.Char(6)
+  passwordHash         String       @db.Char(128)
+  passwordSalt         String       @db.Char(32)
+  createdAt            DateTime     @default(now()) @db.Timestamptz(3)
+  sessions             Session[]
+  coursePlan           CoursePlan?
+  transcript           Transcript?
+  friendshipsRequested Friendship[] @relation("FriendshipRequester")
+  friendshipsReceived  Friendship[] @relation("FriendshipRecipient")
 }
 
 model Session {
@@ -43,4 +47,35 @@ model CoursePlan {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+}
+
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+}
+
+model Friendship {
+  id          String           @id @default(uuid()) @db.Uuid
+  pairKey     String           @unique @db.VarChar(73)
+  requesterId String           @db.Uuid
+  recipientId String           @db.Uuid
+  status      FriendshipStatus @default(PENDING)
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime         @updatedAt @db.Timestamptz(3)
+  requester   User             @relation("FriendshipRequester", fields: [requesterId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  recipient   User             @relation("FriendshipRecipient", fields: [recipientId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([requesterId, status])
+  @@index([recipientId, status])
+}
+
+model Transcript {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @unique @db.Uuid
+  sourceType String   @db.VarChar(3)
+  fileName   String   @db.VarChar(255)
+  data       Json
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 }

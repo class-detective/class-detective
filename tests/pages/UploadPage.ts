@@ -31,6 +31,31 @@ export class UploadPage extends BasePage {
     await expect(this.page.getByRole('row').filter({ hasText: 'ICS 435' })).toContainText('In progress');
   }
 
+  private get savedPanel() {
+    return this.page.getByRole('region', { name: 'Saved transcript' });
+  }
+
+  async saveToProfile(buttonName = 'Save to my profile') {
+    await this.page.getByRole('button', { name: buttonName, exact: true }).click();
+    await expect(this.page.getByText('Saved to your profile.', { exact: true })).toBeVisible();
+    await expect(this.page.getByRole('button', { name: 'Saved', exact: true })).toBeDisabled();
+  }
+
+  async verifySavedTranscript(fileName: string, type: 'PDF' | 'CSV') {
+    await expect(this.savedPanel.getByText(fileName, { exact: true })).toBeVisible();
+    await expect(this.savedPanel).toContainText(`${type} ·`);
+  }
+
+  async verifyNoSavedTranscript() {
+    await expect(this.savedPanel).toContainText('No transcript saved yet.');
+  }
+
+  async removeSavedTranscript() {
+    await this.savedPanel.getByRole('button', { name: 'Remove from profile', exact: true }).click();
+    await this.page.getByRole('dialog').getByRole('button', { name: 'Remove from profile', exact: true }).click();
+    await this.verifyNoSavedTranscript();
+  }
+
   async removeTranscript() {
     await this.page.getByRole('button', { name: 'Remove file', exact: true }).click();
     await this.page.getByRole('dialog').getByRole('button', { name: 'Remove file', exact: true }).click();

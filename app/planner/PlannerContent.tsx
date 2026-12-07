@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { PlannedCourse, SemesterPlan, Term } from "./types";
-import { conflicts, fetchCourses, hasUnknownMeetings, isAsynchronous, schedule, termCode, fallbackPublication, fetchPublishedTerms, latestReferenceTerm, courseCanBeSelected, upsertCourse } from "./courseData";
+import { conflicts, fetchCourses, hasUnknownMeetings, isAsynchronous, schedule, termCode, fallbackPublication, fetchPublishedTerms, latestReferenceTerm, courseCanBeSelected, upsertCourse, normalizePlannedCourseCodes } from "./courseData";
 import type { CourseResult, PublicationInfo } from "./courseData";
 import WeeklySchedule from "./WeeklySchedule";
 import CourseColorPicker from "./CourseColorPicker";
@@ -14,6 +14,7 @@ import { evaluatePlannedCourseEligibility, unavailableHistory, type EligibilityH
 import { assignCourseColors, getCourseColorIndex, isCourseColorIndex } from "./courseColors";
 import { isSemesterPlanList } from "./planValidation";
 import { useUnsavedChangesWarning } from "@/components/NavigationGuard";
+import { courseHref, normalizeCourseNumber, parseCourseKey } from "@/lib/courseInfo";
 
 const terms: Term[] = ["Spring", "Summer", "Fall"];
 const maxAutomaticSaveRetries = 3;
@@ -52,7 +53,7 @@ function parseSearch(value: string) {
   if (normalized.length < 2) return null;
   const compact = /^([A-Z]{1,10})(\d+[A-Z0-9]*)$/.exec(normalized);
   const match = compact ?? /^([A-Z][A-Z0-9]{0,9})(?:\s+(\d+[A-Z0-9]*))?$/.exec(normalized);
-  return match ? { subject: match[1], number: match[2] } : null;
+  return match ? { subject: match[1], number: match[2] ? normalizeCourseNumber(match[2]) : undefined } : null;
 }
 
 function validateSemesterYear(term: Term, value: string, now = new Date()): string {
@@ -86,7 +87,8 @@ function groupCourses(results: CourseResult[]) {
 }
 
 function CourseDetailsLink({ code }: { code: string }) {
-  const href = `/courses/${encodeURIComponent(code.trim().replace(/\s+/g, "-"))}`;
+  const key = parseCourseKey(code.trim().replace(/\s+/g, "-"));
+  const href = key ? courseHref(key.subject, key.courseNumber) : `/courses/${encodeURIComponent(code.trim().replace(/\s+/g, "-"))}`;
 
   return (
     <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`Course details for ${code} (opens in a new tab)`} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#b7cdbd] px-3 py-2 text-xs font-semibold text-[#102e25] transition hover:bg-[#eaf4ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#236a3c]">
@@ -572,7 +574,7 @@ export default function PlannerContent() {
         if (!active) return;
         const loadedPlan = sortSemesters(payload.semesters.map((semester) => ({
           ...semester,
-          courses: assignCourseColors(semester.courses),
+          courses: assignCourseColors(normalizePlannedCourseCodes(semester.courses)),
         })));
         latestPlanRef.current = loadedPlan;
         lastSavedPlanRef.current = JSON.stringify(loadedPlan);

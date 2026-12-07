@@ -22,6 +22,10 @@ export type FriendSnapshot = FriendRequests & {
   friends: Student[];
 };
 
+export type FriendAccountSnapshot = FriendSnapshot & {
+  friendCode: string;
+};
+
 export type FriendErrorCode = "invalid_code" | "self" | "not_found" | "conflict" | "unavailable";
 
 export class FriendServiceError extends Error {
@@ -52,7 +56,7 @@ export function normalizeFriendCode(value: string) {
 }
 
 export function isValidFriendCode(value: string) {
-  return /^[A-Z0-9]{8}$/.test(normalizeFriendCode(value));
+  return /^\d{6}$/.test(normalizeFriendCode(value));
 }
 
 export function relationshipFor(snapshot: FriendSnapshot, id: string): Relationship {

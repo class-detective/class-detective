@@ -73,6 +73,7 @@ export async function POST(request: Request) {
             email: account.email,
             fullName: account.fullName,
             major: account.major,
+            friendCode: account.friendCode,
             createdAt: account.createdAt,
           },
         },

@@ -48,7 +48,7 @@ export class SignupPage extends BasePage {
     const [response] = await Promise.all([
       this.page.waitForResponse((response) =>
         new URL(response.url()).pathname === '/api/auth/register' && response.request().method() === 'POST',
-      ),
+      { timeout: 30_000 }),
       this.page.getByRole('button', { name: 'Create account', exact: true }).click(),
     ]);
     expect(response.status(), 'Registration API should create the account').toBe(201);

@@ -1,17 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 import { config as loadEnv } from 'dotenv';
+import { getTestDatabaseUrls } from './tests/fixtures/database';
 
-loadEnv({ path: '.env.local' });
+loadEnv({ path: ['.env.local', '.env'] });
 
-const playwrightDatabaseUrl = process.env.PLAYWRIGHT_DATABASE_URL;
-const playwrightDatabaseUrlPooled =
-  process.env.PLAYWRIGHT_DATABASE_URL_POOLED;
-
-if (!playwrightDatabaseUrl || !playwrightDatabaseUrlPooled) {
-  throw new Error(
-    'Set PLAYWRIGHT_DATABASE_URL and PLAYWRIGHT_DATABASE_URL_POOLED in .env.local to run end-to-end tests.'
-  );
-}
+const { direct: playwrightDatabaseUrl, pooled: playwrightDatabaseUrlPooled } = getTestDatabaseUrls();
 
 const baseURL = 'http://127.0.0.1:3100';
 

@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { normalizeCourseNumber } from "@/lib/courseInfo";
 
 interface Instructor {
   firstName: string;
@@ -79,7 +80,7 @@ export default function useCourses(
 
         const courseList = data.map((course) => ({
           ...course,
-          courseNumber: course.courseNumber.replace(/0$/, ""),
+          courseNumber: normalizeCourseNumber(course.courseNumber),
           attributes: course.attributes ?? [],
           instructors: course.instructors ?? [],
           meetings: course.meetings ?? [],
