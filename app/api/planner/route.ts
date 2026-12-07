@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getAccountProfile } from "@/lib/accounts";
 import { getCoursePlan, saveCoursePlan } from "@/lib/coursePlans";
 import { getSessionToken, verifySessionToken } from "@/lib/sessions";
-import { isSemesterPlanList } from "@/app/planner/planValidation";
+import { isSemesterPlanList, MAX_PLAN_BODY_LENGTH } from "@/app/planner/planValidation";
 
 const headers = { "Cache-Control": "private, no-store" };
 
@@ -44,7 +44,7 @@ export async function PUT(request: Request) {
     }
 
     const body = await request.text();
-    if (body.length > 1_000_000) {
+    if (body.length > MAX_PLAN_BODY_LENGTH) {
       return NextResponse.json({ error: "Course plan is too large." }, { status: 413, headers });
     }
 
