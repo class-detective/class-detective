@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode } from "react";
 import { convertCsvToTranscript, type Transcript } from "../../scripts/transcript-converter.mjs";
-import type { SavedTranscript } from "@/lib/transcriptValidation";
+import { toAcademicTranscript, type SavedTranscript } from "@/lib/transcriptValidation";
 import { convertPdfFile } from "./pdfTranscript";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -179,7 +179,7 @@ export default function UploadContent() {
       const response = await fetch("/api/transcript", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sourceType, fileName: file.name, transcript: result }),
+        body: JSON.stringify({ sourceType, transcript: toAcademicTranscript(result) }),
       });
       const body = (await response.json().catch(() => null)) as { transcript?: SavedTranscript; error?: string } | null;
       if (response.status === 401) {
@@ -390,7 +390,7 @@ export default function UploadContent() {
             </section>
             <section className={panel}>
               <div className="flex items-center gap-2 text-[#215735]"><Icon name="shield" className="h-6 w-6 shrink-0"/><h2 className="text-lg font-bold">Your privacy</h2></div>
-              <p className="mt-3 text-sm leading-relaxed text-[#516f62]">Your transcript contains personal academic information. Files are read on your device. When you save, only the converted course list is stored on your profile, not the original file, and Class Detective uses it to check course eligibility. You can remove it at any time.</p>
+              <p className="mt-3 text-sm leading-relaxed text-[#516f62]">Your transcript contains personal academic information. Files are read on your device. When you save, your course records, file format, and save date are stored on your profile for academic history and course eligibility. Your original file, filename, student name, and Banner ID are not saved. You can remove your saved transcript at any time.</p>
             </section>
           </aside>
         </div>

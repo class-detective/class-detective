@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getAccountProfile } from "@/lib/accounts";
 import { getSessionToken, verifySessionToken } from "@/lib/sessions";
 import { deleteTranscript, getSavedTranscript, saveTranscript } from "@/lib/transcripts";
-import { isTranscript, isTranscriptSource, MAX_FILE_NAME_LENGTH } from "@/lib/transcriptValidation";
+import { isAcademicTranscript, isTranscriptSource } from "@/lib/transcriptValidation";
 
 const headers = { "Cache-Control": "private, no-store" };
 const MAX_BODY_LENGTH = 1_000_000;
@@ -37,7 +37,7 @@ export async function GET(request: Request) {
   }
 }
 
-/** Saves { sourceType: "pdf" | "csv", fileName, transcript } to the student's profile. */
+/** Saves { sourceType: "pdf" | "csv", transcript } to the student's profile. */
 export async function PUT(request: Request) {
   try {
     const account = await getSignedInUser(request);
@@ -59,19 +59,15 @@ export async function PUT(request: Request) {
       typeof value !== "object" ||
       value === null ||
       !("sourceType" in value) ||
-      !("fileName" in value) ||
       !("transcript" in value) ||
       !isTranscriptSource(value.sourceType) ||
-      typeof value.fileName !== "string" ||
-      value.fileName.length > MAX_FILE_NAME_LENGTH * 4 ||
-      !isTranscript(value.transcript)
+      !isAcademicTranscript(value.transcript)
     ) {
       return NextResponse.json({ error: "Transcript data has an invalid format." }, { status: 400, headers });
     }
 
     const saved = await saveTranscript(account.id, {
       sourceType: value.sourceType,
-      fileName: value.fileName,
       transcript: value.transcript,
     });
     return NextResponse.json({ transcript: saved }, { headers });
