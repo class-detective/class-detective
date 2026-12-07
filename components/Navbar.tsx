@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { AUTH_SESSION_CHANGED } from "@/lib/authSessionEvents";
+import { useNavigationGuard } from "@/components/NavigationGuard";
 
 export type AuthState =
   | { status: "loading" | "signedOut" | "error" }
@@ -44,6 +45,7 @@ export default function Navbar({
 } = {}) {
   const [pathname, setPathname] = useState<string | null>(null);
   const router = useRouter();
+  const { confirmNavigation } = useNavigationGuard();
   const [authState, setAuthState] = useState<AuthState>(initialAuthState);
 
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -163,9 +165,14 @@ export default function Navbar({
     };
   }, [awaitingServer, initialAuthState.status]);
 
+  function guardNavigation(event: { preventDefault: () => void }) {
+    if (!confirmNavigation()) event.preventDefault();
+  }
+
   async function handleLogout() {
     if (logoutPending.current || authState.status !== "signedIn") return;
     logoutDialog.current?.close();
+    if (!confirmNavigation()) return;
     logoutPending.current = true;
     sessionGeneration.current += 1;
     setIsLoggingOut(true);
@@ -210,7 +217,7 @@ export default function Navbar({
           aria-label="Main navigation"
           className="flex w-full flex-wrap items-center justify-between gap-x-7 gap-y-4 px-6 py-4 sm:px-8 lg:px-12"
         >
-          <Link href="/" className="flex shrink-0 items-center gap-3" aria-label="Class Detective home">
+          <Link href="/" onNavigate={guardNavigation} className="flex shrink-0 items-center gap-3" aria-label="Class Detective home">
             <Image
               src="/images/logo-white.png"
               alt=""
@@ -224,7 +231,7 @@ export default function Navbar({
           </Link>
 
           <div className="order-3 flex w-full items-center justify-center gap-6 text-sm font-semibold sm:gap-9 sm:text-base lg:order-2 lg:w-auto">
-            <Link href="/courses" aria-current={isActive("/courses") ? "page" : undefined} className={navLinkClass("/courses")}>
+            <Link href="/courses" onNavigate={guardNavigation} aria-current={isActive("/courses") ? "page" : undefined} className={navLinkClass("/courses")}>
               Courses
             </Link>
             {authState.status === "loading" && (
@@ -239,15 +246,15 @@ export default function Navbar({
                 <Link href="/planner" aria-current={isActive("/planner") ? "page" : undefined} className={navLinkClass("/planner")}>
                   Planner
                 </Link>
-                <Link href="/friends" aria-current={isActive("/friends") ? "page" : undefined} className={navLinkClass("/friends")}>
+                <Link href="/friends" onNavigate={guardNavigation} aria-current={isActive("/friends") ? "page" : undefined} className={navLinkClass("/friends")}>
                   Friends
                 </Link>
-                <Link href="/upload" aria-current={isActive("/upload") ? "page" : undefined} className={navLinkClass("/upload")}>
+                <Link href="/upload" onNavigate={guardNavigation} aria-current={isActive("/upload") ? "page" : undefined} className={navLinkClass("/upload")}>
                   Upload
                 </Link>
               </>
             )}
-            <Link href="/about" aria-current={isActive("/about") ? "page" : undefined} className={navLinkClass("/about")}>
+            <Link href="/about" onNavigate={guardNavigation} aria-current={isActive("/about") ? "page" : undefined} className={navLinkClass("/about")}>
               About
             </Link>
           </div>
@@ -257,6 +264,7 @@ export default function Navbar({
               <>
                 <Link
                   href="/dashboard"
+                  onNavigate={guardNavigation}
                   aria-current={isActive("/dashboard") ? "page" : undefined}
                   className="rounded-lg bg-[#a3ee95] px-4 py-2.5 text-[#082b23] transition-colors hover:bg-[#bef9b2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
@@ -275,12 +283,14 @@ export default function Navbar({
               <>
                 <Link
                   href="/login"
+                  onNavigate={guardNavigation}
                   className="rounded-lg border border-white/65 px-4 py-2.5 transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
                   Login
                 </Link>
                 <Link
                   href="/signup"
+                  onNavigate={guardNavigation}
                   className="rounded-lg bg-[#a3ee95] px-4 py-2.5 text-[#082b23] transition-colors hover:bg-[#bef9b2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
                   Sign Up
