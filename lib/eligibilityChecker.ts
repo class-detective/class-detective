@@ -237,27 +237,6 @@ function combineOr(results: EligibilityResult[]): EligibilityResult {
   };
 }
 
-function hasMandatoryReview(prerequisite: Prerequisite): boolean {
-  switch (prerequisite.type) {
-    case "STANDING":
-    case "REVIEW":
-    case "COREQUISITE":
-      return true;
-
-    case "AND":
-      return prerequisite.requirements.some(hasMandatoryReview);
-
-    case "OR":
-      return prerequisite.requirements.every(hasMandatoryReview);
-
-    case "CONCURRENT":
-      return hasMandatoryReview(prerequisite.requirement);
-
-    default:
-      return false;
-  }
-}
-
 function evaluateConcurrent(
   requirement: Prerequisite,
   transcript: TranscriptCourse[]
@@ -407,8 +386,7 @@ function evaluatePrerequisite(
 
 export function checkEligibility(
   prerequisite: Prerequisite,
-  transcript: TranscriptCourse[],
-  _courseCatalog: CourseCatalogEntry[] = []
+  transcript: TranscriptCourse[]
 ): EligibilityResult {
   return evaluatePrerequisite(prerequisite, transcript);
 }

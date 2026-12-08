@@ -42,7 +42,6 @@ const statusMap = {
 export function evaluateCourseEligibility(
   course: EligibilityCourse,
   history: EligibilityHistory,
-  courseCatalog: EligibilityCourse[] = []
 ): EligibilityResult {
   if (history.source === "unavailable") {
     return {
@@ -108,7 +107,6 @@ export function evaluateCourseEligibility(
   const result = checkEligibility(
     prerequisite,
     history.courses,
-    courseCatalog
   );
 
   return {
@@ -141,6 +139,5 @@ export function evaluatePlannedCourseEligibility(
       description: course.description,
     },
     history,
-    courseCatalog
   );
 }

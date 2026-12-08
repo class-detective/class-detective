@@ -194,7 +194,6 @@ export default function CoursesPage() {
             )?.description,
           },
           history,
-          courseCatalog
         ),
       ])
     );
