@@ -26,6 +26,7 @@ model User {
   transcript           Transcript?
   friendshipsRequested Friendship[] @relation("FriendshipRequester")
   friendshipsReceived  Friendship[] @relation("FriendshipRecipient")
+  planShares           FriendPlanShare[]
 }
 
 model Session {
@@ -64,9 +65,23 @@ model Friendship {
   updatedAt   DateTime         @updatedAt @db.Timestamptz(3)
   requester   User             @relation("FriendshipRequester", fields: [requesterId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   recipient   User             @relation("FriendshipRecipient", fields: [recipientId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  planShares  FriendPlanShare[]
 
   @@index([requesterId, status])
   @@index([recipientId, status])
+}
+
+model FriendPlanShare {
+  id           String     @id @default(uuid()) @db.Uuid
+  friendshipId String     @db.Uuid
+  ownerId      String     @db.Uuid
+  semester     String     @db.VarChar(16)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  friendship   Friendship @relation(fields: [friendshipId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  owner        User       @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([friendshipId, ownerId, semester])
+  @@index([ownerId])
 }
 
 model Transcript {

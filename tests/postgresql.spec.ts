@@ -103,6 +103,156 @@ test('PostgreSQL assigns six-digit friend codes and persists friendship requests
   }
 });
 
+test('PostgreSQL shares individual semester plans only with accepted friends and removes access', async ({ page, playwright, baseURL, student, createStudent, database }) => {
+  const secondSession = await playwright.request.newContext({ baseURL });
+
+  try {
+    const firstRegistration = await page.request.post('/api/auth/register', { data: student });
+    const secondStudent = createStudent('Playwright Shared Plan Friend');
+    const secondRegistration = await secondSession.post('/api/auth/register', { data: secondStudent });
+    expect(firstRegistration.status()).toBe(201);
+    expect(secondRegistration.status()).toBe(201);
+    const { account: firstAccount } = await firstRegistration.json();
+    const { account: secondAccount } = await secondRegistration.json();
+
+    expect((await page.request.post('/api/friends', {
+      data: { action: 'send', userId: secondAccount.id },
+    })).status()).toBe(200);
+    expect((await secondSession.post('/api/friends', {
+      data: { action: 'accept', userId: firstAccount.id },
+    })).status()).toBe(200);
+
+    const makePlan = (term: 'Spring' | 'Fall', year: number, courseCode: string, crn: string) => ({
+      term,
+      year,
+      courses: [{
+        status: 'scheduled',
+        termCode: term === 'Fall' ? `${year + 1}10` : `${year}30`,
+        crn,
+        section: '001',
+        code: courseCode,
+        name: `${courseCode} example course`,
+        credits: 3,
+        instructors: [],
+        meetings: [{
+          days: 'M W F',
+          startTime: '9:00 AM',
+          endTime: '9:50 AM',
+          startDate: `${year}-01-10`,
+          endDate: `${year}-05-10`,
+          building: 'Test Hall',
+          room: '101',
+          meetingType: 'Lecture',
+        }],
+      }],
+    });
+    const viewerPlan = makePlan('Fall', 2027, 'VIEWER 101', 'viewer-crn');
+    const friendSharedPlan = makePlan('Spring', 2027, 'SHARED 201', 'friend-shared-crn');
+    const friendPrivatePlan = makePlan('Fall', 2028, 'PRIVATE 202', 'friend-private-crn');
+    expect((await page.request.put('/api/planner', { data: { semesters: [viewerPlan] } })).status()).toBe(200);
+    expect((await secondSession.put('/api/planner', {
+      data: { semesters: [friendSharedPlan, friendPrivatePlan] },
+    })).status()).toBe(200);
+
+    const plansUrl = `/api/friends/${secondAccount.id}/plans`;
+    const privateSnapshot = await page.request.get(plansUrl);
+    expect(privateSnapshot.status()).toBe(200);
+    expect(await privateSnapshot.json()).toMatchObject({
+      ownPlans: { 'Fall 2027': { courses: [{ code: 'VIEWER 101' }] } },
+      sharedPlans: {},
+      sharingPermissions: [],
+    });
+    expect((await page.request.post(plansUrl, {
+      data: { semester: 'Spring 2027', share: true },
+    })).status()).toBe(409);
+
+    await page.goto('/friends');
+    await page.getByRole('link', { name: `View ${secondStudent.fullName}'s friend page` }).click();
+    await expect(page.getByRole('heading', { name: secondStudent.fullName, exact: true })).toBeVisible();
+    await expect(page.getByText('Not shared with you.', { exact: true })).toBeVisible();
+    await expect(page.getByText('PRIVATE 202')).toHaveCount(0);
+
+    await page.getByLabel('Your semester plan', { exact: true }).selectOption('Fall 2027');
+    await page.getByRole('button', { name: 'Share plan', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Share plan', exact: true }).click();
+    await expect(page.getByText('Your Fall 2027 plan is now shared with Playwright.', { exact: true })).toBeVisible();
+    const friendCanView = await secondSession.get(`/api/friends/${firstAccount.id}/plans`);
+    expect(friendCanView.status()).toBe(200);
+    expect(await friendCanView.json()).toMatchObject({
+      sharedPlans: { 'Fall 2027': { courses: [{ code: 'VIEWER 101' }] } },
+      sharingPermissions: [],
+    });
+
+    const shareOneSemester = await secondSession.post(`/api/friends/${firstAccount.id}/plans`, {
+      data: { semester: 'Spring 2027', share: true },
+    });
+    expect(shareOneSemester.status()).toBe(200);
+    await page.reload();
+    await expect(page.getByRole('link', { name: /Course details for SHARED 201/ })).toBeVisible();
+    await expect(page.getByText('PRIVATE 202')).toHaveCount(0);
+    const selectivelyShared = await page.request.get(plansUrl);
+    expect(await selectivelyShared.json()).toMatchObject({
+      sharedPlans: { 'Spring 2027': { courses: [{ code: 'SHARED 201' }] } },
+    });
+    expect((await selectivelyShared.json()).sharedPlans['Fall 2028']).toBeUndefined();
+
+    const storedShares = await database.query(
+      `SELECT share."ownerId", share."semester"
+       FROM "FriendPlanShare" AS share
+       JOIN "Friendship" AS friendship ON friendship."id" = share."friendshipId"
+       WHERE friendship."pairKey" = $1
+       ORDER BY share."ownerId", share."semester"`,
+      [[firstAccount.id, secondAccount.id].sort().join(':')],
+    );
+    expect(storedShares.rows).toHaveLength(2);
+    expect(storedShares.rows).toContainEqual({ ownerId: firstAccount.id, semester: 'Fall 2027' });
+    expect(storedShares.rows).toContainEqual({ ownerId: secondAccount.id, semester: 'Spring 2027' });
+
+    expect((await secondSession.post(`/api/friends/${firstAccount.id}/plans`, {
+      data: { semester: 'Spring 2027', share: false },
+    })).status()).toBe(200);
+    await page.reload();
+    await expect(page.getByText('Not shared with you.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Course details for SHARED 201/ })).toHaveCount(0);
+
+    await page.getByLabel('Your semester plan', { exact: true }).selectOption('Fall 2027');
+    await page.getByRole('button', { name: 'Stop sharing', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Stop sharing', exact: true }).click();
+    await expect(page.getByText('Sharing stopped for Fall 2027.', { exact: true })).toBeVisible();
+    expect((await database.query(
+      `SELECT 1
+       FROM "FriendPlanShare" AS share
+       JOIN "Friendship" AS friendship ON friendship."id" = share."friendshipId"
+       WHERE friendship."pairKey" = $1`,
+      [[firstAccount.id, secondAccount.id].sort().join(':')],
+    )).rowCount).toBe(0);
+
+    expect((await page.request.post(plansUrl, {
+      data: { semester: 'Fall 2027', share: true },
+    })).status()).toBe(200);
+    const friendship = await database.query(
+      'SELECT "id" FROM "Friendship" WHERE "pairKey" = $1',
+      [[firstAccount.id, secondAccount.id].sort().join(':')],
+    );
+    expect(friendship.rowCount).toBe(1);
+    expect((await database.query(
+      'SELECT 1 FROM "FriendPlanShare" WHERE "friendshipId" = $1',
+      [friendship.rows[0].id],
+    )).rowCount).toBe(1);
+
+    expect((await page.request.post('/api/friends', {
+      data: { action: 'remove', userId: secondAccount.id },
+    })).status()).toBe(200);
+    expect((await page.request.get(plansUrl)).status()).toBe(404);
+    expect((await database.query(
+      'SELECT 1 FROM "FriendPlanShare" WHERE "friendshipId" = $1',
+      [friendship.rows[0].id],
+    )).rowCount).toBe(0);
+  } finally {
+    await secondSession.dispose();
+  }
+});
+
 test('PostgreSQL rejects duplicate accounts and preserves the original profile', async ({ request, student, database }) => {
   const registration = await request.post('/api/auth/register', { data: student });
   expect(registration.status()).toBe(201);
