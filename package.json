@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "contract:emit": "prisma contract emit",
+    "test:unit": "node --test \"scripts/*.test.mjs\" \"scripts/*.test.cjs\"",
     "test:e2e": "playwright test",
     "db:generate": "prisma generate --schema prisma/schema.prisma",
     "db:migrate": "prisma migrate dev --config prisma7.config.ts",
