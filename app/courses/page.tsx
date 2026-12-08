@@ -163,18 +163,6 @@ export default function CoursesPage() {
     [courses]
   );
 
-  const courseCatalog = useMemo(
-    () =>
-      allCourses.map((course) => ({
-        subject: course.subject,
-        courseNumber: course.courseNumber,
-        description:
-          course.sections.find((section) => section.description?.trim())
-            ?.description ?? "",
-      })),
-    [allCourses]
-  );
-
   const eligibilityByCourse = useMemo(() => {
     if (historyState.status !== "signed_in") {
       return new Map<string, EligibilityResult>();
@@ -197,7 +185,7 @@ export default function CoursesPage() {
         ),
       ])
     );
-  }, [allCourses, historyState, courseCatalog]);
+  }, [allCourses, historyState]);
 
   const results = useMemo(
     () => allCourses.filter((course) => matchesSearch(course, query)),
