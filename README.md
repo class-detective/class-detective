@@ -67,6 +67,10 @@ npm run db:deploy
 
 Prisma loads `.env.local` and `.env` for CLI commands, and the generated Prisma client is refreshed before development and production builds. Course-plan records reference the Prisma-backed `User` model, so deploy the account migrations from PR #78 before this course-plan migration. Planner reads and writes require the migrations to be applied.
 
+## Classes you can take together
+
+On a friend's page, each student can turn on **Share my eligibility**. When both friends share, they can pick a term and subject and see the classes they are both eligible for, computed on the server from both saved transcripts (`lib/friendEligibility.ts`, `lib/sharedEligibility.ts`). Only matching classes are returned, never grades or course history. Classes either student already completed, or that need consent or review, are left out; "After current courses" means one of them is still taking a prerequisite. Sharing is stored per friendship in `FriendEligibilityShare` and is removed with the friendship. Course descriptions are read on the server from UH's class availability API (`lib/courseCatalog.ts`); Playwright points `COURSE_CATALOG_FIXTURE` at `tests/fixtures/course-catalog.json` instead.
+
 ## PDF transcripts
 
 `/upload` reads STAR's **Combination Transcript by Semester** (University of Hawaiʻi), saved from the browser with Ctrl+P → **Save as PDF**. Courses from every campus section are included, plus transfer courses accepted with a numbered UH equivalent (recorded as that equivalent, with level `Transfer`); electives, courses not accepted, and the duplicate In-Progress Report are skipped. PDFs made with a PDF printer such as "Adobe PDF" store scrambled text, and the upload explains how to re-save them. The parser is `scripts/pdf-transcript-converter.mjs`; run its tests with `node --test scripts/pdf-transcript.test.mjs`. `tests/fixtures/star-combination-transcript.pdf` uses a fictional student.
