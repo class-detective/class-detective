@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, after } from "node:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, existsSync, copyFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -10,6 +10,8 @@ const out = mkdtempSync(join(tmpdir(), "class-detective-eligibility-"));
 const base = resolve(dirname(fileURLToPath(import.meta.url)), "../lib");
 try {
   execFileSync(process.execPath, [fileURLToPath(import.meta.resolve("typescript/bin/tsc")), "--strict", "--skipLibCheck", "--target", "ES2022", "--module", "commonjs", "--typeRoots", dirname(dirname(fileURLToPath(import.meta.resolve("@types/node/package.json")))), "--outDir", out, ...["eligibilityChecker.ts", "prerequisiteParser.ts", "eligibilityService.ts", "eligibilityHistory.ts"].map(file => join(base, file))], { stdio: "inherit" });
+  const generatedParser = join(base, "generatedPrerequisiteParser.js");
+  if (existsSync(generatedParser)) copyFileSync(generatedParser, join(out, "generatedPrerequisiteParser.js"));
 } catch (error) {
   rmSync(out, { recursive: true, force: true });
   throw error;
@@ -79,4 +81,62 @@ test("fictional history is development-only and isolated", async () => {
     if (previous === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = previous;
   }
+});
+
+test("abbreviated math alternatives retain the department for every course", () => {
+  const description = "Pre: MATH 215 or 241 or 251A.";
+  for (const number of ["215", "241", "251A"]) {
+    assert.equal(evaluate(description, history(record(number, "B", "completed", "MATH")), "141").status, "eligible");
+    assert.equal(evaluate(description, history(record(number)), "141").status, "ineligible");
+  }
+});
+
+test("nested AND and OR requirements require one course from each group", () => {
+  const description = "Pre: (211 or ECE 205) and (241 or ECE 362).";
+  assert.equal(evaluate(description, history(record("205", "B", "completed", "ECE"), record("241"))).status, "eligible");
+  assert.equal(evaluate(description, history(record("205", "B", "completed", "ECE"))).status, "ineligible");
+  assert.equal(evaluate(description, history(record("211"), record("362", "B", "completed", "ECE"))).status, "eligible");
+});
+
+test("mandatory consent without a prerequisite label never confirms eligibility", () => {
+  assert.ok(["review_required", "approval_required"].includes(evaluate("Instructor consent required.", history()).status));
+});
+
+test("a missing standalone corequisite never confirms eligibility", () => {
+  const result = evaluateCourseEligibility({ subject: "BOT", courseNumber: "201L", description: "Corequisite: 201." }, history());
+  assert.ok(["review_required", "ineligible"].includes(result.status));
+});
+
+test("a specific B requirement is not satisfied by a C", () => {
+  assert.ok(["review_required", "ineligible"].includes(evaluate("Pre: a grade of B in ICS 211.", history(record("211", "C"))).status));
+});
+
+test("recommended experience is not a mandatory prerequisite", () => {
+  assert.equal(evaluate("Pre: Recommended: computer experience.", history()).status, "eligible");
+});
+
+test("consent is an alternative rather than a mandatory extra requirement", () => {
+  assert.equal(evaluate("Pre: 211 or consent.", history(record("211"))).status, "eligible");
+  assert.equal(evaluate("Pre: 211 or consent.", history()).status, "approval_required");
+});
+
+test("a successful retake satisfies a prerequisite after an unsuccessful attempt", () => {
+  assert.equal(evaluate("Pre: 211.", history(record("211", "F"), record("211", "B"))).status, "eligible");
+});
+
+test("withdrawn and incomplete attempts do not confirm eligibility", () => {
+  for (const grade of ["W", "I", "NC", "F", null]) {
+    assert.notEqual(evaluate("Pre: 211.", history(record("211", grade))).status, "eligible");
+  }
+});
+
+test("permitted concurrent enrollment differs from an ordinary in-progress prerequisite", () => {
+  const h = history(record("211", null, "in_progress"));
+  assert.equal(evaluate("Pre: 211.", h).status, "projected");
+  assert.equal(evaluate("Pre: 211 (or concurrent).", h).status, "eligible");
+  assert.ok(["review_required", "ineligible"].includes(evaluate("Pre: 211 (or concurrent).", history()).status));
+});
+
+test("unknown placement requirements do not silently become eligible", () => {
+  assert.equal(evaluate("Pre: 211 and placement test.", history(record("211"))).status, "review_required");
 });
