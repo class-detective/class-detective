@@ -77,6 +77,14 @@ function parsePrerequisiteDescription(
 
   const prefixRequirements: Prerequisite[] = [];
 
+  if (
+    /\binstructor\s+consent\s+required\b|\bconsent\s+required\b|\binstructor(?:'s)?\s+(?:approval|permission)\s+required\b/i.test(
+      textBeforePrerequisites
+    )
+  ) {
+    prefixRequirements.push({ type: "CONSENT" });
+  }
+
   const standingRegex =
     /\b(sophomore|second[\s-]+year|junior|third[\s-]+year|senior|fourth[\s-]+year|graduate)\s+standing(?:\s+or\s+higher)?\b/gi;
 
@@ -1032,13 +1040,6 @@ function parsePrerequisiteDescription(
               requirement.courseNumber === courseNumber &&
               (!requirement.subject || requirement.subject === subject)
           );
-
-          console.log("GRADE MATCH:", {
-            subject,
-            courseNumber,
-            minimumGrades,
-            gradeRequirement,
-          });
 
           return {
             ...node,

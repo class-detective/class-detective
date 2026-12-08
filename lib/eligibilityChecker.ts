@@ -285,6 +285,16 @@ function evaluateConcurrent(
     return result;
   }
 
+  if (result.status === "pending") {
+    return {
+      status: "eligible",
+      reasons: [
+        ...result.reasons,
+        "This prerequisite may be taken concurrently with the requested course",
+      ],
+    };
+  }
+
   if (result.status === "not_eligible") {
     const failed = result.reasons.some(
       (reason) =>
@@ -301,16 +311,6 @@ function evaluateConcurrent(
       reasons: [
         ...result.reasons,
         "This course may need to be taken concurrently with the requested course",
-      ],
-    };
-  }
-
-  if (result.status === "pending") {
-    return {
-      status: "needs_review",
-      reasons: [
-        ...result.reasons,
-        "This prerequisite is currently in progress and may need to be taken concurrently with the requested course",
       ],
     };
   }
