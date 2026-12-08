@@ -227,6 +227,24 @@ test('PostgreSQL shares individual semester plans only with accepted friends and
       [[firstAccount.id, secondAccount.id].sort().join(':')],
     )).rowCount).toBe(0);
 
+    await page.getByLabel('Your semester plan', { exact: true }).selectOption('Fall 2027');
+    await page.getByRole('button', { name: 'Share plan', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Share plan', exact: true }).click();
+    await expect(page.getByText('Your Fall 2027 plan is now shared with Playwright.', { exact: true })).toBeVisible();
+    expect((await page.request.put('/api/planner', { data: { semesters: [] } })).status()).toBe(200);
+    expect((await page.request.put('/api/planner', { data: { semesters: [viewerPlan] } })).status()).toBe(200);
+
+    const readdedSnapshot = await secondSession.get(`/api/friends/${firstAccount.id}/plans`);
+    expect(readdedSnapshot.status()).toBe(200);
+    expect((await readdedSnapshot.json()).sharedPlans).toEqual({});
+    expect((await database.query(
+      `SELECT 1
+       FROM "FriendPlanShare" AS share
+       JOIN "Friendship" AS friendship ON friendship."id" = share."friendshipId"
+       WHERE friendship."pairKey" = $1`,
+      [[firstAccount.id, secondAccount.id].sort().join(':')],
+    )).rowCount).toBe(0);
+
     expect((await page.request.post(plansUrl, {
       data: { semester: 'Fall 2027', share: true },
     })).status()).toBe(200);

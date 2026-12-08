@@ -88,8 +88,31 @@ export async function getFriendPlanSnapshot(viewerId: string, friendId: string):
 
   const sharingPermissions = ownShares.map(({ semester }) => semester).filter(isSemester);
   const sharedSemesters = new Set(friendShares.map(({ semester }) => semester).filter(isSemester));
+  const ownSemestersValid = new Set(ownSemesters.map(({ term, year }) => `${term} ${year}`));
+  const staleSharingPermissions = sharingPermissions.filter((semester) => !ownSemestersValid.has(semester));
+  if (staleSharingPermissions.length) {
+    await prisma.friendPlanShare.deleteMany({
+      where: {
+        friendshipId: friendship.id,
+        ownerId: viewerId,
+        semester: { in: staleSharingPermissions },
+      },
+    });
+  }
+
   const friendPlans = sharedSemesters.size ? await getCoursePlan(friendId) : [];
   const allFriendPlans = friendPlans.length ? toPlans(friendPlans) : {};
+  const validFriendSemesters = new Set(Object.keys(allFriendPlans));
+  const staleFriendShares = [...sharedSemesters].filter((semester) => !validFriendSemesters.has(semester));
+  if (staleFriendShares.length) {
+    await prisma.friendPlanShare.deleteMany({
+      where: {
+        friendshipId: friendship.id,
+        ownerId: friendId,
+        semester: { in: staleFriendShares },
+      },
+    });
+  }
   const sharedPlans = Object.fromEntries(
     Object.entries(allFriendPlans).filter(([semester]) =>
       isSemester(semester) && sharedSemesters.has(semester)
