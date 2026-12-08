@@ -46,7 +46,7 @@ function toPlans(semesters: SemesterPlan[]) {
   return adaptPlannerPlans(plannerSemesters, new Set([...knownPublishedTerms, ...termsWithSelectedSections]));
 }
 
-async function getAcceptedFriendship(viewerId: string, friendId: string) {
+export async function getAcceptedFriendship(viewerId: string, friendId: string) {
   if (!UUID_PATTERN.test(viewerId) || !UUID_PATTERN.test(friendId) || viewerId === friendId) return null;
   const friendship = await getPrismaClient().friendship.findUnique({
     where: { pairKey: pairKey(viewerId, friendId) },
