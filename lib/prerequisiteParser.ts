@@ -6,6 +6,7 @@ export type Prerequisite =
       type: "COURSE";
       subject: string;
       courseNumber: string;
+      minimumGrade?: string;
     }
   | {
       type: "AND" | "OR";
@@ -134,6 +135,68 @@ function parsePrerequisiteDescription(
   }
 
   let prerequisiteText = match[1].trim();
+
+  const minimumGrades: {
+    subject: string | null;
+    courseNumber: string;
+    grade: string;
+  }[] = [];
+
+  function recordMinimumGrade(
+    courseToken: string,
+    grade: string
+  ) {
+    const explicitCourse = courseToken.match(
+      /^([A-Za-z]{2,6})\s+(\d+[A-Za-z]?)$/i
+    );
+
+    const hasValidSubject =
+      explicitCourse &&
+      !/^(AND|OR)$/i.test(explicitCourse[1]);
+
+    const courseNumber = hasValidSubject
+      ? explicitCourse[2].toUpperCase()
+      : courseToken.match(/\d+[A-Za-z]?$/)?.[0].toUpperCase();
+
+    if (!courseNumber) {
+      return;
+    }
+
+    minimumGrades.push({
+      subject: hasValidSubject
+        ? explicitCourse[1].toUpperCase()
+        : null,
+      courseNumber,
+      grade: grade.toUpperCase(),
+    });
+  }
+
+  prerequisiteText = prerequisiteText.replace(
+    /\b((?:[A-Za-z]{2,6}\s+)?\d+[A-Za-z]?)\s*\(\s*(?:with\s+a\s+)?minimum\s+grade\s+of\s+([A-F][+-]?)\s*(?:and\s+([^)]*))?\)/gi,
+    (_fullMatch, courseToken: string, grade: string, remainder?: string) => {
+      recordMinimumGrade(courseToken.trim(), grade);
+
+      return remainder
+        ? `(${courseToken} AND ${remainder.trim()})`
+        : courseToken;
+    }
+  );
+
+  prerequisiteText = prerequisiteText.replace(
+    /\b(?:a\s+)?grade\s+of\s+([A-F][+-]?)\s+in\s+((?:[A-Za-z]{2,6}\s+)?\d+[A-Za-z]?)\b/gi,
+    (_fullMatch, grade: string, courseToken: string) => {
+      recordMinimumGrade(courseToken.trim(), grade);
+      return courseToken;
+    }
+  );
+
+  prerequisiteText = prerequisiteText.replace(
+    /\b([A-F][+-]?)\s+or\s+better\s+in\s+((?:[A-Za-z]{2,6}\s+)?\d+[A-Za-z]?)\b/gi,
+    (_fullMatch, grade: string, courseToken: string) => {
+      recordMinimumGrade(courseToken.trim(), grade);
+      return courseToken;
+    }
+  );
 
   if (
     /^(?:none|no prerequisites?|no prerequisite requirements?|not applicable|n\/a|na|none required|no requirements?)\.?$/i.test(
@@ -962,10 +1025,28 @@ function parsePrerequisiteDescription(
             ? node.subject.toUpperCase()
             : inheritedSubject;
 
+          const courseNumber = node.courseNumber.toUpperCase();
+
+          const gradeRequirement = minimumGrades.find(
+            (requirement) =>
+              requirement.courseNumber === courseNumber &&
+              (!requirement.subject || requirement.subject === subject)
+          );
+
+          console.log("GRADE MATCH:", {
+            subject,
+            courseNumber,
+            minimumGrades,
+            gradeRequirement,
+          });
+
           return {
             ...node,
             subject,
-            courseNumber: node.courseNumber.toUpperCase(),
+            courseNumber,
+            ...(gradeRequirement
+              ? { minimumGrade: gradeRequirement.grade }
+              : {}),
           };
         }
 

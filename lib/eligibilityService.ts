@@ -121,7 +121,6 @@ export function evaluatePlannedCourseEligibility(
     description?: string | null;
   },
   history: EligibilityHistory,
-  courseCatalog: EligibilityCourse[] = []
 ): EligibilityResult {
   const match = /^(.+?)\s+(\d+[A-Z]?)$/i.exec(course.code.trim());
 

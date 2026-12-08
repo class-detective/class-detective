@@ -169,6 +169,14 @@ export default function CoursesPage() {
     }
 
     const history = historyState.history;
+    if (process.env.NODE_ENV === "development") {
+      allCourses
+        .filter(
+          (course) =>
+            course.subject === "MATH" &&
+            course.courseNumber === "252A"
+        )
+    }
 
     return new Map(
       allCourses.map((course) => [

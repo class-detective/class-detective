@@ -26,16 +26,21 @@ export interface CourseCatalogEntry {
   description?: string | null;
 }
 
-const passingGrades = new Set([
-  "A+",
-  "A",
-  "A-",
-  "B+",
-  "B",
-  "B-",
-  "C+",
-  "C",
-]);
+const gradeValues: Record<string, number> = {
+  "A+": 13,
+  A: 12,
+  "A-": 11,
+  "B+": 10,
+  B: 9,
+  "B-": 8,
+  "C+": 7,
+  C: 6,
+  "C-": 5,
+  "D+": 4,
+  D: 3,
+  "D-": 2,
+  F: 1,
+};
 
 function normalizeSubject(subject: string): string {
   return subject.trim().toUpperCase();
@@ -49,6 +54,28 @@ function normalizeStatus(status: string): string {
   return status.trim().toLowerCase().replace(/[\s-]+/g, "_");
 }
 
+function normalizeGrade(grade: string): string {
+  return grade.trim().toUpperCase();
+}
+
+function meetsMinimumGrade(
+  grade: string | null,
+  minimumGrade: string
+): boolean {
+  if (!grade) {
+    return false;
+  }
+
+  const actualValue = gradeValues[normalizeGrade(grade)];
+  const requiredValue = gradeValues[normalizeGrade(minimumGrade)];
+
+  return (
+    actualValue !== undefined &&
+    requiredValue !== undefined &&
+    actualValue >= requiredValue
+  );
+}
+
 function uniqueReasons(reasons: string[]): string[] {
   return [...new Set(reasons)];
 }
@@ -56,7 +83,8 @@ function uniqueReasons(reasons: string[]): string[] {
 export function hasPassedCourse(
   subject: string,
   courseNumber: string,
-  transcript: TranscriptCourse[]
+  transcript: TranscriptCourse[],
+  minimumGrade = "C"
 ): boolean {
   return transcript.some(
     (course) =>
@@ -64,15 +92,15 @@ export function hasPassedCourse(
       normalizeCourseNumber(course.courseNumber) ===
         normalizeCourseNumber(courseNumber) &&
       normalizeStatus(course.status) === "completed" &&
-      course.grade !== null &&
-      passingGrades.has(course.grade.trim().toUpperCase())
+      meetsMinimumGrade(course.grade, minimumGrade)
   );
 }
 
 function checkCourse(
   subject: string,
   courseNumber: string,
-  transcript: TranscriptCourse[]
+  transcript: TranscriptCourse[],
+  minimumGrade = "C"
 ): EligibilityResult {
   const matchingCourses = transcript.filter(
     (course) =>
@@ -88,10 +116,19 @@ function checkCourse(
     };
   }
 
-  if (hasPassedCourse(subject, courseNumber, matchingCourses)) {
+  if (
+    hasPassedCourse(
+      subject,
+      courseNumber,
+      matchingCourses,
+      minimumGrade
+    )
+  ) {
     return {
       status: "eligible",
-      reasons: [`Completed ${subject} ${courseNumber} with a passing grade`],
+      reasons: [
+        `Completed ${subject} ${courseNumber} with a grade of ${minimumGrade} or better`,
+      ],
     };
   }
 
@@ -110,14 +147,15 @@ function checkCourse(
     (course) =>
       normalizeStatus(course.status) === "completed" &&
       course.grade !== null &&
-      !passingGrades.has(course.grade.trim().toUpperCase())
+      gradeValues[normalizeGrade(course.grade)] !== undefined &&
+      !meetsMinimumGrade(course.grade, minimumGrade)
   );
 
   if (unsuccessful) {
     return {
       status: "not_eligible",
       reasons: [
-        `${subject} ${courseNumber} does not have a passing grade of C or better`,
+        `${subject} ${courseNumber} requires a grade of ${minimumGrade} or better`,
       ],
     };
   }
@@ -223,7 +261,7 @@ function combineOr(results: EligibilityResult[]): EligibilityResult {
 
   const failed = results.some((result) =>
     result.reasons.some((reason) =>
-      reason.includes("does not have a passing grade")
+      reason.includes("requires a grade of")
     )
   );
 
@@ -231,7 +269,7 @@ function combineOr(results: EligibilityResult[]): EligibilityResult {
     status: "not_eligible",
     reasons: [
       failed
-        ? "None of the alternative prerequisite courses have been satisfied with a passing grade."
+        ? "None of the alternative prerequisite courses have been satisfied with the required minimum grade."
         : "None of the alternative prerequisite courses have been satisfied.",
     ],
   };
@@ -248,8 +286,10 @@ function evaluateConcurrent(
   }
 
   if (result.status === "not_eligible") {
-    const failed = result.reasons.some((reason) =>
-      reason.includes("does not have a passing grade")
+    const failed = result.reasons.some(
+      (reason) =>
+        reason.includes("requires a grade of") ||
+        reason.includes("does not have a passing grade")
     );
 
     if (failed) {
@@ -287,7 +327,8 @@ function evaluatePrerequisite(
       return checkCourse(
         prerequisite.subject,
         prerequisite.courseNumber,
-        transcript
+        transcript,
+        prerequisite.minimumGrade ?? "C"
       );
 
     case "CONSENT":
@@ -388,5 +429,8 @@ export function checkEligibility(
   prerequisite: Prerequisite,
   transcript: TranscriptCourse[]
 ): EligibilityResult {
-  return evaluatePrerequisite(prerequisite, transcript);
+
+  const result = evaluatePrerequisite(prerequisite, transcript);
+
+  return result;
 }
