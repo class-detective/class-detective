@@ -3,6 +3,7 @@
 
 import Link from "next/link";
 import { use, useMemo } from "react";
+import { useSearchParams } from "next/navigation";
 import useCourses from "@/components/useCourses";
 import useEligibilityHistory, { type EligibilityHistoryState } from "@/components/useEligibilityHistory";
 import CourseEligibility from "@/components/CourseEligibility";
@@ -13,23 +14,23 @@ import { formatCredits, groupSections } from "@/lib/courseSearch";
 
 type Section = ReturnType<typeof useCourses>["courses"][number];
 
-// The course detail page currently displays Spring 2027 courses at Manoa.
-const SEMESTER_LABEL = "Spring 2027";
-const TERM_CODE = "202730";
-const CAMPUS_CODE = "MAN";
-
 export default function CourseInfo({
   params,
 }: {
   params: Promise<{ courseKey: string }>;
 }) {
   const { courseKey } = use(params);
+  const searchParams = useSearchParams();
   const wanted = parseCourseKey(courseKey);
+
+  const termCode = searchParams.get("termCode") ?? "202730";
+  const campusCode = searchParams.get("campusCode") ?? "MAN";
+  const semesterLabel = searchParams.get("semester") ?? "Spring 2027";
 
   const { courses, loading, error } = useCourses(
     wanted?.subject ?? "",
-    TERM_CODE,
-    CAMPUS_CODE
+    termCode,
+    campusCode
   );
 
   const historyState = useEligibilityHistory();
@@ -78,7 +79,11 @@ export default function CourseInfo({
         )}
 
         {!loading && !error && course && (
-          <CourseDetails course={course} historyState={historyState} />
+          <CourseDetails
+            course={course}
+            historyState={historyState}
+            semesterLabel={semesterLabel}
+          />
         )}
       </div>
     </main>
@@ -88,15 +93,22 @@ export default function CourseInfo({
 function CourseDetails({
   course,
   historyState,
+  semesterLabel,
 }: {
   historyState: EligibilityHistoryState;
+  semesterLabel: string;
   course: ReturnType<typeof groupSections<Section>>[number];
 }) {
-  // Every section of a course carries the same description.
   const description =
     course.sections.find((s) => s.description?.trim())?.description ?? "";
 
   const { summary, prerequisites } = splitDescription(description);
+
+  const corequisiteMatch = description.match(
+    /\bco[- ]?requisites?\s*:\s*([\s\S]*?)(?=\.\s|\.?$)/i
+  );
+
+  const corequisites = corequisiteMatch?.[1].trim() ?? "";
 
   const eligibility =
     historyState.status === "signed_in"
@@ -110,6 +122,9 @@ function CourseDetails({
     course.sections.flatMap((section) => section.attributes),
     (attribute) => attribute.code
   );
+
+  const hasPrerequisites = Boolean(prerequisites?.trim());
+  const hasCorequisites = Boolean(corequisites);
 
   return (
     <>
@@ -148,7 +163,7 @@ function CourseDetails({
           <dl className="divide-y divide-[#e4ece7] text-sm sm:text-base">
             <InfoRow label="Credits" value={formatCredits(course.credits)} />
             <InfoRow label="Department" value={course.subject} />
-            <InfoRow label="Semester" value={SEMESTER_LABEL} />
+            <InfoRow label="Semester" value={semesterLabel} />
             <InfoRow
               label="Sections"
               value={`${course.sections.length} ${
@@ -163,14 +178,28 @@ function CourseDetails({
         </Card>
 
         <Card title="Prerequisites">
-          {prerequisites ? (
+          {hasPrerequisites ? (
             <p className="text-base leading-relaxed text-[#21443a]">
               {prerequisites}
             </p>
-          ) : (
+          ) : !hasCorequisites ? (
             <p className="text-base text-[#557166]">
               No prerequisites are listed.
             </p>
+          ) : null}
+
+          {hasCorequisites && (
+            <div className={hasPrerequisites ? "mt-5 border-t border-[#e4ece7] pt-4" : ""}>
+              <h3 className="font-bold text-[#102e25]">
+                Corequisites
+              </h3>
+              <p className="mt-2 text-base leading-relaxed text-[#21443a]">
+                {course.subject} {corequisites}
+              </p>
+              <p className="mt-2 text-sm text-[#6b8479]">
+                Corequisites must be taken in the same semester.
+              </p>
+            </div>
           )}
 
           <p className="mt-4 text-sm text-[#6b8479]">

@@ -3,6 +3,21 @@ import { parsePrerequisites } from "./lib/prerequisiteParser";
 
 const testCourses = [
   {
+    subject: "ICS",
+    courseNumber: "141",
+    description: "Pre: (MATH 215 or 241 or 251A)",
+  },
+  {
+    subject: "ICS",
+    courseNumber: "141",
+    description: "Pre: (ICS 111 or 211 or 241)",
+  },
+  {
+    subject: "ICS",
+    courseNumber: "141",
+    description: "Pre: 111 and (MATH 241 or 251A)",
+  },
+  {
     subject: "BIOL",
     courseNumber: "171",
     description:

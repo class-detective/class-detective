@@ -26,6 +26,10 @@ export type Prerequisite =
       requirement: Prerequisite;
     }
   | {
+      type: "COREQUISITE";
+      description: string;
+    }
+  | {
       type: "REVIEW";
       description: string;
     };
@@ -47,12 +51,11 @@ function combine(
   return { type, requirements };
 }
 
-export function parsePrerequisites(
+function parsePrerequisiteDescription(
   course: CourseInfo
 ): Prerequisite | null {
   const description = course.description ?? "";
 
-  // Explicitly recognize courses that have no listed prerequisites.
   if (
     /\bno\s+prerequisites?\s+(?:are\s+)?listed\b/i.test(description)
   ) {
@@ -63,7 +66,6 @@ export function parsePrerequisites(
     return { type: "NO_REQUIREMENT" };
   }
 
-  // Extract only the actual prerequisite section.
   const match = description.match(
     /\b(?:Pre|Prerequisites?):\s*([\s\S]*?)(?=\.\s|\.?$)/i
   );
@@ -74,7 +76,6 @@ export function parsePrerequisites(
 
   const prefixRequirements: Prerequisite[] = [];
 
-  // Detect standing requirements before the prerequisite section.
   const standingRegex =
     /\b(sophomore|second[\s-]+year|junior|third[\s-]+year|senior|fourth[\s-]+year|graduate)\s+standing(?:\s+or\s+higher)?\b/gi;
 
@@ -114,7 +115,6 @@ export function parsePrerequisites(
     });
   }
 
-  // Detect major restrictions before the prerequisite section.
   const majorRegex =
     /\b([A-Za-z][A-Za-z &'-]*?)\s+majors?\s+only\b/gi;
 
@@ -128,8 +128,6 @@ export function parsePrerequisites(
   }
 
   if (!match) {
-    // No prerequisite section means there is no prerequisite
-    // expression to parse. Recognized restrictions are preserved.
     return prefixRequirements.length > 0
       ? combine("AND", prefixRequirements)
       : { type: "NO_REQUIREMENT" };
@@ -137,7 +135,6 @@ export function parsePrerequisites(
 
   let prerequisiteText = match[1].trim();
 
-  // Recognize courses that explicitly have no prerequisites.
   if (
     /^(?:none|no prerequisites?|no prerequisite requirements?|not applicable|n\/a|na|none required|no requirements?)\.?$/i.test(
       prerequisiteText
@@ -148,13 +145,11 @@ export function parsePrerequisites(
       : { type: "NO_REQUIREMENT" };
   }
 
-  // Remove cross-listed course metadata that is not part of the prerequisite.
   prerequisiteText = prerequisiteText.replace(
     /\.?\s*\(?\s*Cross-listed\s+as\b[\s\S]*$/i,
     ""
   );
 
-  // Normalize cross-listed courses immediately.
   prerequisiteText = prerequisiteText.replace(
     /\b([A-Za-z]+)\s*\/\s*\(\s*([A-Za-z]+)\s+(\d+[A-Za-z]?)\s+OR\s+([A-Za-z]+)\s+(\d+[A-Za-z]?)\s*\)/gi,
     (
@@ -187,7 +182,6 @@ export function parsePrerequisites(
     ""
   );
 
-  // Recommended courses are not mandatory prerequisites.
   if (/^Recommended\s*:/i.test(prerequisiteText)) {
     return prefixRequirements.length > 0
       ? combine("AND", prefixRequirements)
@@ -207,11 +201,6 @@ export function parsePrerequisites(
   const aggregateDescriptions: string[] = [];
   const reviewDescriptions: string[] = [];
 
-  // NOTE: FW is intentionally not treated as a prerequisite.
-  // It is a catalog designation, not a course requirement.
-
-  // A designated-category requirement such as "one ENG DL course"
-  // cannot be matched to a specific course in the transcript.
   prerequisiteText = prerequisiteText.replace(
     /\bone\s+([A-Za-z]{2,6})\s+DL\s+courses?\b/gi,
     (_fullMatch, subject: string) => {
@@ -222,7 +211,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Remove introductory wording before lists of required courses.
   prerequisiteText = prerequisiteText.replace(
     /\b(?:a\s+)?grade\s+of\s+all\s+of\s+the\s+following\s*:\s*/gi,
     ""
@@ -258,7 +246,6 @@ export function parsePrerequisites(
     ""
   );
 
-  // High-school coursework requirements need human review.
   prerequisiteText = prerequisiteText.replace(
     /\b(?:two|three|four|\d+)\s+years?\s+(?:of\s+)?high[\s-]+school\b[^,;()]*/gi,
     (description) => {
@@ -269,7 +256,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Biological science background requirements.
   prerequisiteText = prerequisiteText.replace(
     /\bone semester of biological science\b/gi,
     () => {
@@ -280,7 +266,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Other qualitative background requirements.
   prerequisiteText = prerequisiteText.replace(
     /\brelevant\s+background\s+in\s+anthropology\s+or\s+related\s+field\b/gi,
     () => {
@@ -301,8 +286,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Credit-standing requirements cannot be verified by checking
-  // individual prerequisite courses.
   prerequisiteText = prerequisiteText.replace(
     /\b\d+\s+or\s+more\s+credits?\b/gi,
     (description) => {
@@ -313,7 +296,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Special program designations such as "COMG GTA".
   prerequisiteText = prerequisiteText.replace(
     /\b([A-Za-z]{2,6})\s+GTA\b/gi,
     (_fullMatch, subject: string) => {
@@ -324,7 +306,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Departmental approval cannot be verified from transcript history.
   prerequisiteText = prerequisiteText.replace(
     /\bdepartmental\s+approval\b/gi,
     (description) => {
@@ -335,7 +316,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Knowledge requirements cannot be verified from course history.
   prerequisiteText = prerequisiteText.replace(
     /\bknowledge\s+of\s+[^,;.]*(?:\s+desirable)?/gi,
     (description) => {
@@ -346,7 +326,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Placement tests cannot be verified from course history.
   prerequisiteText = prerequisiteText.replace(
     /\bplacement\s+test\b/gi,
     (description) => {
@@ -357,7 +336,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Specialized requirements such as "643 for (B) and (E)".
   if (/^\s*\d+\s+for\s+\([^)]+\)/i.test(prerequisiteText)) {
     reviewDescriptions.push(
       `Specialized prerequisite requirement: ${prerequisiteText.trim()}`
@@ -365,7 +343,6 @@ export function parsePrerequisites(
     prerequisiteText = " RELEVANT_BACKGROUND_REVIEW ";
   }
 
-  // Requirements for completing core courses.
   prerequisiteText = prerequisiteText.replace(
     /\b(?:all\s+(?:of\s+the\s+)?)?(?:(?:MBA\s+)?core\s+courses?)\s+(?:(?:completed|taken\s+concurrently)(?:\s+or\s+)?)*(?:completed|taken\s+concurrently)?/gi,
     (description) => {
@@ -376,7 +353,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Requirements for a specific number of elective credits.
   prerequisiteText = prerequisiteText.replace(
     /\bat\s+least\s+\d+\s+credits?\s+of\s+(?:MBA\s+)?electives?\b/gi,
     (description) => {
@@ -387,7 +363,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Student status or enrollment in a particular program.
   prerequisiteText = prerequisiteText.replace(
     /\bstudent\s+status\s+in\s+[^,;()]+/gi,
     (description) => {
@@ -398,7 +373,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Handle aggregate requirements with instructor consent.
   prerequisiteText = prerequisiteText.replace(
     /\bat\s+least\s+one\s+course\s+in\s+([A-Za-z]+(?:\s+or\s+[A-Za-z]+)*)\s+or\s+consent\s+by\s+instructor\b/gi,
     (_fullMatch, subjects: string) => {
@@ -412,7 +386,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Handle aggregate requirements without instructor consent.
   prerequisiteText = prerequisiteText.replace(
     /\bat\s+least\s+one\s+course\s+in\s+([A-Za-z]+(?:\s+or\s+[A-Za-z]+)*)\b/gi,
     (_fullMatch, subjects: string) => {
@@ -426,7 +399,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Handle requirements such as "at least two 300-level ICS courses".
   prerequisiteText = prerequisiteText.replace(
     /\b(?:at\s+least\s+)?two\s+(\d{3})[- ]level\s+([A-Za-z]+)\s+(?:classes|courses)\b/gi,
     (_fullMatch, level: string, subject: string) => {
@@ -437,7 +409,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Handle requirements such as "two of 215 AND 217 AND 218".
   prerequisiteText = prerequisiteText.replace(
     /\btwo\s+of\s+((?:(?:[A-Za-z]+\s+)?\d+[A-Za-z]?\s+and\s+)*(?:[A-Za-z]+\s+)?\d+[A-Za-z]?)\b/gi,
     (_fullMatch, courses: string) => {
@@ -448,7 +419,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Handle "one of" followed by a comma-separated course list.
   prerequisiteText = prerequisiteText.replace(
     /\bone\s+of\s+((?:(?:[A-Za-z]+\s+)?\d+[A-Za-z]?\s*,\s*)+(?:[A-Za-z]+\s+)?\d+[A-Za-z]?)/gi,
     (_fullMatch, courses: string) => {
@@ -459,7 +429,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Handle course-level designation requirements.
   prerequisiteText = prerequisiteText.replace(
     /\b\d{3}\s*-\s*or\s+\d{3}\s*-\s*level\s+[A-Za-z]+\s+(?:class|course)s?\b/gi,
     (description) => {
@@ -480,13 +449,11 @@ export function parsePrerequisites(
     }
   );
 
-  // Remove articles left before review markers.
   prerequisiteText = prerequisiteText.replace(
     /\b(?:a|an|the)\s+(?=RELEVANT_BACKGROUND_REVIEW\b)/gi,
     ""
   );
 
-  // Handle GPA requirements.
   prerequisiteText = prerequisiteText.replace(
     /\b(?:minimum\s+)?(?:cumulative|cum|overall|minimum)?\s*(?:undergraduate\s+)?GPA\s*(?:of|at\s+least|>=|>|:)?\s*\d+(?:\.\d+)?\b/gi,
     (description) => {
@@ -507,7 +474,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Handle AFROTC Field Training.
   prerequisiteText = prerequisiteText.replace(
     /\bAFROTC\s+Field\s+Training\b/gi,
     () => {
@@ -518,7 +484,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Handle external training requirements.
   prerequisiteText = prerequisiteText.replace(
     /\b(?:completion\s+of|completed|must\s+complete|must\s+have\s+completed|required\s+to\s+complete|requires?)\s+([A-Za-z0-9' -]{1,70}?\btraining)\b/gi,
     (_fullMatch, description: string) => {
@@ -539,7 +504,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Handle professional or specialized experience requirements.
   prerequisiteText = prerequisiteText.replace(
     /\b(?:relevant|previous|prior|professional|related)\s+experience(?:\s+in\s+[^,;()]+)?/gi,
     (description) => {
@@ -550,7 +514,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Handle major requirements in the prerequisite section.
   prerequisiteText = prerequisiteText.replace(
     /\b([A-Za-z][A-Za-z0-9&'-]*)\s+majors?\s+only\b/gi,
     (_fullMatch, major: string) => {
@@ -571,7 +534,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Handle assessment exams.
   prerequisiteText = prerequisiteText.replace(
     /\b[A-Za-z]+\s+assessment\s+exam\b/gi,
     (description) => {
@@ -582,7 +544,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Handle project proposal requirements.
   prerequisiteText = prerequisiteText.replace(
     /\bproject\s+proposals?\b/gi,
     (description) => {
@@ -593,7 +554,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Handle academic standing or field-of-study requirements.
   prerequisiteText = prerequisiteText.replace(
     /\b(?:junior\s+or\s+senior|junior|senior)\s+(?:standing\s+)?(?:in\s+)?field\s+of\s+study\b/gi,
     (description) => {
@@ -604,7 +564,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Field-of-study wording by itself needs review.
   prerequisiteText = prerequisiteText.replace(
     /\bfield\s+of\s+study\b/gi,
     () => {
@@ -613,13 +572,11 @@ export function parsePrerequisites(
     }
   );
 
-  // Remove "must have completed" without removing the course.
   prerequisiteText = prerequisiteText.replace(
     /\bmust\s+have\s+completed\b/gi,
     " "
   );
 
-  // Equivalency cannot be determined automatically.
   prerequisiteText = prerequisiteText
     .replace(/\(\s*or\s+their\s+equivalents?\s*\)/gi, () => {
       reviewDescriptions.push(
@@ -646,7 +603,6 @@ export function parsePrerequisites(
       return " OR RELEVANT_BACKGROUND_REVIEW ";
     });
 
-  // Handle course restrictions such as "RE 300 for (R) only".
   prerequisiteText = prerequisiteText.replace(
     /\bfor\s+\(([A-Za-z])\)\s+only\b/gi,
     (_fullMatch, restriction: string) => {
@@ -657,12 +613,10 @@ export function parsePrerequisites(
     }
   );
 
-  // Remove brackets by converting them to parentheses.
   prerequisiteText = prerequisiteText
     .replace(/\[/g, "(")
     .replace(/\]/g, ")");
 
-  // Normalize special course descriptions.
   prerequisiteText = prerequisiteText
     .replace(
       /\bany\s+(?:[A-Za-z]+\s+)?110\s*\(\s*alpha\s*\)/gi,
@@ -691,7 +645,6 @@ export function parsePrerequisites(
     }
   );
 
-  // "Any 215" means a course at that level from any department.
   prerequisiteText = prerequisiteText.replace(
     /\bany\s+(\d{3})\b/gi,
     (_fullMatch, level: string) => {
@@ -702,7 +655,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Remove introductory minimum-grade wording while retaining course numbers.
   prerequisiteText = prerequisiteText.replace(
     /\b[A-F][+-]?\s*\(\s*not\s+[A-F][+-]?\s*\)\s+or\s+better\s+in\s+/gi,
     ""
@@ -713,31 +665,26 @@ export function parsePrerequisites(
     ""
   );
 
-  // Expand abbreviated course alternatives such as "MATH 242 or 252A".
   prerequisiteText = prerequisiteText.replace(
-    /\b([A-Za-z]{2,6})\s+(\d+[A-Za-z]?)\s+or\s+(\d+[A-Za-z]?)\b/gi,
+    /\b((?!and\b|or\b)[A-Za-z]{2,6})\s+(\d+[A-Za-z]?)\s+or\s+(\d+[A-Za-z]?)\b/gi,
     "($1 $2 OR $1 $3)"
   );
 
-  // Remove parentheses around optional "or" groups.
-  prerequisiteText = prerequisiteText.replace(
-    /\(\s*or\s+([^()]*)\)/gi,
-    " OR $1"
-  );
-
-  // Remove "in" when it directly precedes a course number.
-  prerequisiteText = prerequisiteText.replace(
-    /\bin\s+(?=\d+[A-Za-z]?\b)/gi,
-    ""
-  );
-
-  // Handle "or concurrent", "(or concurrent)", and incomplete parentheses.
   prerequisiteText = prerequisiteText.replace(
     /\(?\s*or\s+concurrent\s*\)?/gi,
     " CONCURRENT "
   );
 
-  // Normalize academic standing.
+  prerequisiteText = prerequisiteText.replace(
+    /\(\s*or\s+([^()]*)\)/gi,
+    " OR $1"
+  );
+
+  prerequisiteText = prerequisiteText.replace(
+    /\bin\s+(?=\d+[A-Za-z]?\b)/gi,
+    ""
+  );
+
   prerequisiteText = prerequisiteText
     .replace(
       /\b(?:sophomore|second[\s-]+year)\s+standing(?:\s+or\s+higher)?\b/gi,
@@ -770,13 +717,11 @@ export function parsePrerequisites(
     "$1"
   );
 
-  // Normalize instructor, department head, and department permission.
   prerequisiteText = prerequisiteText.replace(
     /\b(?:instructor(?:'s)?\s+(?:approval|permission|consent)|consent\s+(?:by|of)\s+instructor|department\s+head(?:'s)?\s+(?:approval|permission|consent)|head\s+of\s+department(?:'s)?\s+(?:approval|permission|consent)|approval\s+(?:by|of)\s+(?:the\s+)?(?:department\s+head|head\s+of\s+department)|consent\s+DP)\b/gi,
     " CONSENT "
   );
 
-  // Handle DH or DL requirements.
   prerequisiteText = prerequisiteText.replace(
     /\bone\s+DH\s+or\s+DL\s+course\b/gi,
     () => {
@@ -787,7 +732,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Remove minimum-grade descriptions.
   prerequisiteText = prerequisiteText.replace(
     /\s*\(?\s*with\s+a\s+minimum\s+grade\s+of\s+[A-F][+-]?\s*\)?/gi,
     " "
@@ -803,7 +747,6 @@ export function parsePrerequisites(
     ""
   );
 
-  // Handle "and either X or Y" as a grouped OR requirement.
   prerequisiteText = prerequisiteText.replace(
     /\band\s+either\s+((?:[A-Za-z]+\s+)?\d+[A-Za-z]?)\s+or\s+((?:[A-Za-z]+\s+)?\d+[A-Za-z]?)/gi,
     " AND ($1 OR $2)"
@@ -814,19 +757,16 @@ export function parsePrerequisites(
     " "
   );
 
-  // Convert paired course numbers into AND requirements.
   prerequisiteText = prerequisiteText.replace(
     /\b([A-Za-z]+)\s+(\d+[A-Za-z]?)\/(\d+[A-Za-z]?)\b/g,
     "$1 $2 AND $1 $3"
   );
 
-  // Normalize course numbers written with /L.
   prerequisiteText = prerequisiteText.replace(
     /\b([A-Za-z]+\s+\d+)\/L\b/gi,
     "$1L"
   );
 
-  // Handle cross-listed courses where the first course omits its subject.
   prerequisiteText = prerequisiteText.replace(
     /\b(\d+[A-Za-z]?)(\s*\/\s*[A-Za-z]+\s+\d+[A-Za-z]?)+/gi,
     (crossListedCourses) => {
@@ -835,13 +775,11 @@ export function parsePrerequisites(
     }
   );
 
-  // Convert slash-separated subject alternatives into OR requirements.
   prerequisiteText = prerequisiteText.replace(
     /\b([A-Za-z]+)\s*\/\s*([A-Za-z]+)\s+(\d+[A-Za-z]?)\b/gi,
     "($1 $3 OR $2 $3)"
   );
 
-  // Expand a subject followed by a parenthesized course list.
   prerequisiteText = prerequisiteText.replace(
     /\b([A-Za-z]{2,6})\s*\(\s*((?:\d+[A-Za-z]?\s+(?:and|or)\s+)*\d+[A-Za-z]?)\s*\)/gi,
     (_fullMatch, subject: string, contents: string) => {
@@ -853,7 +791,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Handle "credit for 465L".
   prerequisiteText = prerequisiteText.replace(
     /\bcredit\s+for\s+(\d+[A-Za-z]?)\b/gi,
     (_fullMatch, number: string, offset: number, fullText: string) => {
@@ -871,7 +808,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Normalize commas and semicolons.
   prerequisiteText = prerequisiteText.replace(
     /,\s*(and|or)\b/gi,
     " $1 "
@@ -898,13 +834,11 @@ export function parsePrerequisites(
     ""
   );
 
-  // Remove "(any alpha)" qualifiers from course numbers.
   prerequisiteText = prerequisiteText.replace(
     /\(\s*any\s+alpha\s*\)/gi,
     ""
   );
 
-  // Handle descriptions of courses that aren't identified by a course number.
   prerequisiteText = prerequisiteText.replace(
     /\ba\s+course\s+in\s+introduction\s+to\s+qualitative\s+research\s+methods\b/gi,
     (description) => {
@@ -915,7 +849,6 @@ export function parsePrerequisites(
     }
   );
 
-  // Handle classified doctoral student requirements.
   prerequisiteText = prerequisiteText.replace(
     /\bclassified\s+doctoral\s+student\b/gi,
     (description) => {
@@ -926,13 +859,11 @@ export function parsePrerequisites(
     }
   );
 
-  // Remove parenthetical minimum-grade descriptions.
   prerequisiteText = prerequisiteText.replace(
     /\(\s*with\s+a\s+grade\s+of\s+[A-F][+-]?\s*\)/gi,
     ""
   );
 
-  // Remove unmatched closing parentheses left behind by text normalization.
   while (
     (prerequisiteText.match(/\)/g)?.length ?? 0) >
     (prerequisiteText.match(/\(/g)?.length ?? 0)
@@ -940,7 +871,6 @@ export function parsePrerequisites(
     prerequisiteText = prerequisiteText.replace(/\)(?![\s\S]*\))/g, "");
   }
 
-  // Teaching experience and specialization requirements need human review.
   if (/^\s*teaching\s+experience\b/i.test(prerequisiteText)) {
     reviewDescriptions.push(
       `Teaching experience and specialization requirement: ${prerequisiteText.trim()}`
@@ -948,7 +878,6 @@ export function parsePrerequisites(
     prerequisiteText = "RELEVANT_BACKGROUND_REVIEW";
   }
 
-  // Handle labeled requirements such as audition requirements.
   if (/\([A-Z]\)\s*audition\b/i.test(prerequisiteText)) {
     reviewDescriptions.push(
       `Audition requirement: ${prerequisiteText.trim()}`
@@ -956,7 +885,6 @@ export function parsePrerequisites(
     prerequisiteText = "RELEVANT_BACKGROUND_REVIEW";
   }
 
-  // Close the group introduced by "one of the following:".
   if (hasFollowingGroup && prerequisiteText.includes("(")) {
     prerequisiteText = `${prerequisiteText} )`;
   }
@@ -967,9 +895,8 @@ export function parsePrerequisites(
       : { type: "NO_REQUIREMENT" };
   }
 
-  // Peggy parses the normalized expression into the prerequisite AST.
   try {
-    const parsedRequirement = parsePeggy(prerequisiteText);
+    const parsedRequirement = parsePeggy(prerequisiteText, {});
 
     const reviewFallbacks: Record<string, string> = {
       EXTERNAL_TRAINING_REVIEW: "External training requirement",
@@ -995,6 +922,36 @@ export function parsePrerequisites(
     let reviewIndex = 0;
     let aggregateIndex = 0;
 
+    function findLastCourseSubject(
+      node: Prerequisite
+    ): string | null {
+      if (node.type === "COURSE") {
+        return node.subject || null;
+      }
+
+      if (node.type === "AND" || node.type === "OR") {
+        for (
+          let i = node.requirements.length - 1;
+          i >= 0;
+          i--
+        ) {
+          const subject = findLastCourseSubject(
+            node.requirements[i]
+          );
+
+          if (subject) {
+            return subject;
+          }
+        }
+      }
+
+      if (node.type === "CONCURRENT") {
+        return findLastCourseSubject(node.requirement);
+      }
+
+      return null;
+    }
+
     function finalize(
       node: Prerequisite,
       inheritedSubject: string
@@ -1012,25 +969,32 @@ export function parsePrerequisites(
           };
         }
 
-        case "AND":
+        case "AND": {
+          return {
+            ...node,
+            requirements: node.requirements.map((requirement) =>
+              finalize(requirement, inheritedSubject)
+            ),
+          };
+        }
+
         case "OR": {
           let currentSubject = inheritedSubject;
 
           const requirements = node.requirements.map((requirement) => {
-            if (requirement.type === "COURSE") {
-              const finalizedCourse = finalize(
-                requirement,
-                currentSubject
-              );
+            const finalized = finalize(
+              requirement,
+              currentSubject
+            );
 
-              if (finalizedCourse.type === "COURSE") {
-                currentSubject = finalizedCourse.subject;
-              }
+            const lastSubject =
+              findLastCourseSubject(finalized);
 
-              return finalizedCourse;
+            if (lastSubject) {
+              currentSubject = lastSubject;
             }
 
-            return finalize(requirement, currentSubject);
+            return finalized;
           });
 
           return {
@@ -1105,4 +1069,45 @@ export function parsePrerequisites(
 
     return reviewRequirement;
   }
+}
+
+export function parsePrerequisites(
+  course: CourseInfo
+): Prerequisite | null {
+  const description = course.description ?? "";
+
+  const corequisiteMatch = description.match(
+    /\bco[- ]?requisites?\s*:\s*([\s\S]*?)(?=\.\s|\.?$)/i
+  );
+
+  const prerequisiteDescription = corequisiteMatch
+    ? description.replace(corequisiteMatch[0], " ")
+    : description;
+
+  const prerequisite = parsePrerequisiteDescription({
+    ...course,
+    description: prerequisiteDescription,
+  });
+
+  if (!corequisiteMatch) {
+    return prerequisite;
+  }
+
+  const corequisiteText = corequisiteMatch[1].trim();
+
+  const corequisite: Prerequisite = {
+    type: "COREQUISITE",
+    description: corequisiteText
+      ? `Must be taken in the same semester: ${course.subject.toUpperCase()} ${corequisiteText}`
+      : "A corequisite must be taken in the same semester",
+  };
+
+  if (!prerequisite) {
+    return corequisite;
+  }
+
+  return {
+    type: "AND",
+    requirements: [prerequisite, corequisite],
+  };
 }

@@ -20,6 +20,12 @@ export interface EligibilityResult {
   reasons: string[];
 }
 
+export interface CourseCatalogEntry {
+  subject: string;
+  courseNumber: string;
+  description?: string | null;
+}
+
 const passingGrades = new Set([
   "A+",
   "A",
@@ -47,12 +53,19 @@ function uniqueReasons(reasons: string[]): string[] {
   return [...new Set(reasons)];
 }
 
-export function hasPassedCourse(subject: string, courseNumber: string, transcript: TranscriptCourse[]): boolean {
-  return transcript.some((course) =>
-    normalizeSubject(course.subject) === normalizeSubject(subject) &&
-    normalizeCourseNumber(course.courseNumber) === normalizeCourseNumber(courseNumber) &&
-    normalizeStatus(course.status) === "completed" &&
-    course.grade !== null && passingGrades.has(course.grade.trim().toUpperCase())
+export function hasPassedCourse(
+  subject: string,
+  courseNumber: string,
+  transcript: TranscriptCourse[]
+): boolean {
+  return transcript.some(
+    (course) =>
+      normalizeSubject(course.subject) === normalizeSubject(subject) &&
+      normalizeCourseNumber(course.courseNumber) ===
+        normalizeCourseNumber(courseNumber) &&
+      normalizeStatus(course.status) === "completed" &&
+      course.grade !== null &&
+      passingGrades.has(course.grade.trim().toUpperCase())
   );
 }
 
@@ -75,9 +88,7 @@ function checkCourse(
     };
   }
 
-  const passed = hasPassedCourse(subject, courseNumber, matchingCourses);
-
-  if (passed) {
+  if (hasPassedCourse(subject, courseNumber, matchingCourses)) {
     return {
       status: "eligible",
       reasons: [`Completed ${subject} ${courseNumber} with a passing grade`],
@@ -119,18 +130,7 @@ function checkCourse(
   };
 }
 
-// Combine results for AND requirements.
-// Every requirement must be satisfied.
-//
-// Priority:
-// 1. not_eligible
-// 2. needs_review
-// 3. pending
-// 4. need_approval
-// 5. eligible
-function combineAnd(
-  results: EligibilityResult[]
-): EligibilityResult {
+function combineAnd(results: EligibilityResult[]): EligibilityResult {
   const unresolvedResults = results.filter(
     (result) => result.status !== "eligible"
   );
@@ -177,33 +177,13 @@ function combineAnd(
   };
 }
 
-// Combine results for OR requirements.
-// Only one alternative needs to be satisfied.
-//
-// An in-progress alternative can still satisfy the requirement.
-// Do not treat all alternatives as independently required courses.
-function combineOr(
-  results: EligibilityResult[]
-): EligibilityResult {
+function combineOr(results: EligibilityResult[]): EligibilityResult {
   const eligible = results.find(
     (result) => result.status === "eligible"
   );
 
   if (eligible) {
     return eligible;
-  }
-
-  const pending = results.filter(
-    (result) => result.status === "pending"
-  );
-
-  if (pending.length > 0) {
-    return {
-      status: "pending",
-      reasons: uniqueReasons(
-        pending.flatMap((result) => result.reasons)
-      ),
-    };
   }
 
   const needsReview = results.filter(
@@ -219,6 +199,19 @@ function combineOr(
     };
   }
 
+  const pending = results.filter(
+    (result) => result.status === "pending"
+  );
+
+  if (pending.length > 0) {
+    return {
+      status: "pending",
+      reasons: uniqueReasons(
+        pending.flatMap((result) => result.reasons)
+      ),
+    };
+  }
+
   if (results.some((result) => result.status === "need_approval")) {
     return {
       status: "need_approval",
@@ -228,8 +221,6 @@ function combineOr(
     };
   }
 
-  // None of the alternatives is satisfied.
-  // Do not list every missing alternative as if all were required.
   const failed = results.some((result) =>
     result.reasons.some((reason) =>
       reason.includes("does not have a passing grade")
@@ -246,20 +237,11 @@ function combineOr(
   };
 }
 
-// Checks whether a manual-review requirement is mandatory within
-// a concurrent group.
-//
-// For AND, every branch is required, so any manual-review requirement
-// is mandatory.
-//
-// For OR, another branch may be enough, so every branch would need
-// manual review before review is unavoidable.
-function hasMandatoryReview(
-  prerequisite: Prerequisite
-): boolean {
+function hasMandatoryReview(prerequisite: Prerequisite): boolean {
   switch (prerequisite.type) {
     case "STANDING":
     case "REVIEW":
+    case "COREQUISITE":
       return true;
 
     case "AND":
@@ -286,44 +268,35 @@ function evaluateConcurrent(
     return result;
   }
 
-  if (result.status === "pending") {
-    if (hasMandatoryReview(requirement)) {
-      return {
-        status: "needs_review",
-        reasons: [
-          ...result.reasons,
-          "Concurrent enrollment may be permitted, but another requirement in this group must be manually verified",
-        ],
-      };
+  if (result.status === "not_eligible") {
+    const failed = result.reasons.some((reason) =>
+      reason.includes("does not have a passing grade")
+    );
+
+    if (failed) {
+      return result;
     }
 
     return {
-      status: "eligible",
+      status: "needs_review",
       reasons: [
         ...result.reasons,
-        "Concurrent enrollment is permitted for this prerequisite",
+        "This course may need to be taken concurrently with the requested course",
       ],
     };
   }
 
-  // A failed course cannot automatically be waived by concurrent enrollment.
-  if (
-    result.status === "not_eligible" &&
-    result.reasons.some((reason) =>
-      reason.includes("does not have a passing grade")
-    )
-  ) {
-    return result;
+  if (result.status === "pending") {
+    return {
+      status: "needs_review",
+      reasons: [
+        ...result.reasons,
+        "This prerequisite is currently in progress and may need to be taken concurrently with the requested course",
+      ],
+    };
   }
 
-  // Missing or uncertain prerequisites need manual confirmation.
-  return {
-    status: "needs_review",
-    reasons: [
-      ...result.reasons,
-      "This prerequisite may be taken concurrently, but concurrent enrollment must be verified",
-    ],
-  };
+  return result;
 }
 
 function evaluatePrerequisite(
@@ -366,18 +339,62 @@ function evaluatePrerequisite(
         ],
       };
 
+    case "COREQUISITE":
+      return {
+        status: "needs_review",
+        reasons: [
+          `Corequisite requires verification: ${prerequisite.description}`,
+        ],
+      };
+
     case "CONCURRENT":
       return evaluateConcurrent(
         prerequisite.requirement,
         transcript
       );
 
-    case "AND":
+    case "AND": {
+      const corequisites = prerequisite.requirements.filter(
+        (requirement) => requirement.type === "COREQUISITE"
+      );
+
+      const otherRequirements = prerequisite.requirements.filter(
+        (requirement) => requirement.type !== "COREQUISITE"
+      );
+
+      if (corequisites.length > 0) {
+        const prerequisiteResult =
+          otherRequirements.length > 0
+            ? combineAnd(
+                otherRequirements.map((requirement) =>
+                  evaluatePrerequisite(requirement, transcript)
+                )
+              )
+            : {
+                status: "eligible" as const,
+                reasons: ["No other prerequisites to evaluate"],
+              };
+
+        if (prerequisiteResult.status !== "eligible") {
+          return prerequisiteResult;
+        }
+
+        return {
+          status: "needs_review",
+          reasons: uniqueReasons(
+            corequisites.flatMap((corequisite) =>
+              evaluatePrerequisite(corequisite, transcript).reasons
+            )
+          ),
+        };
+      }
+
       return combineAnd(
         prerequisite.requirements.map((requirement) =>
           evaluatePrerequisite(requirement, transcript)
         )
       );
+    }
 
     case "OR":
       return combineOr(
@@ -390,7 +407,8 @@ function evaluatePrerequisite(
 
 export function checkEligibility(
   prerequisite: Prerequisite,
-  transcript: TranscriptCourse[]
+  transcript: TranscriptCourse[],
+  _courseCatalog: CourseCatalogEntry[] = []
 ): EligibilityResult {
   return evaluatePrerequisite(prerequisite, transcript);
 }
