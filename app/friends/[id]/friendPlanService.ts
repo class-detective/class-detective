@@ -46,6 +46,11 @@ export function friendRouteKey(profile: FriendProfile) {
   return `${friendSlug(profile.name)}--${profile.id}`;
 }
 
+export function friendIdFromRouteKey(key: string) {
+  const separator = key.lastIndexOf("--");
+  return separator < 0 ? key : key.slice(separator + 2);
+}
+
 export function resolveFriendRouteKey(key: string, profiles: readonly FriendProfile[]): FriendProfile | null {
   const separator = key.indexOf("--");
   if (separator !== -1) return profiles.find((p) => p.id === key.slice(separator + 2)) ?? null;

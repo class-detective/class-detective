@@ -258,7 +258,9 @@ function DashboardOverview({ profile }: { profile: AccountProfile }) {
               {social.state.data.friends.length > previewLimit && <p className="mt-2 text-sm text-[#516f62]">Showing {previewLimit} of {social.state.data.friends.length} friends.</p>}
             </>
           )}
-          <p className="mt-4 rounded-xl bg-[#f5faf5] p-3 text-sm text-[#516f62]">Shared semester plans are not available yet. Adding a friend does not grant access to your plans.</p>
+          <p className="mt-4 rounded-xl bg-[#f5faf5] p-3 text-sm text-[#516f62]">
+            Manage semester-plan sharing from each friend&apos;s page. Friends can only view semesters you explicitly share.
+          </p>
         </section>
 
         <section aria-labelledby="completed-courses-title" className={panel}>

@@ -3,9 +3,10 @@ import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { verifySessionToken } from "@/lib/sessions";
+import { getFriendPlanSnapshot } from "@/lib/friendPlans";
 import FriendContent from "./FriendContent";
-import { loadFriendPlans } from "./friendPlanLoader";
-import { friendRouteKey } from "./friendPlanService";
+import { getFriendPreview } from "./previewData";
+import { friendIdFromRouteKey, friendRouteKey } from "./friendPlanService";
 
 export const metadata: Metadata = { title: "Friend | Class Detective", description: "Compare semester plans with a friend." };
 
@@ -20,9 +21,15 @@ async function AuthenticatedFriend({ params }: Props) {
   const session = await verifySessionToken(token);
   if (!session) redirect("/login");
   const { id } = await params;
-  const preview = await loadFriendPlans(String(session.userId), id);
-  if (!preview) notFound();
-  const slug = friendRouteKey(preview.profile);
+  const friendId = friendIdFromRouteKey(id);
+  const isDatabaseId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(friendId);
+  const snapshot = isDatabaseId
+    ? await getFriendPlanSnapshot(String(session.userId), friendId)
+    : process.env.NODE_ENV === "development"
+      ? getFriendPreview(id)
+      : null;
+  if (!snapshot) notFound();
+  const slug = friendRouteKey(snapshot.profile);
   if (id !== slug) redirect(`/friends/${encodeURIComponent(slug)}`);
-  return <FriendContent key={preview.profile.id} initialSnapshot={preview} />;
+  return <FriendContent key={snapshot.profile.id} initialSnapshot={snapshot} />;
 }
