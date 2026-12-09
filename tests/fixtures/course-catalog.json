@@ -1,0 +1,7 @@
+[
+  { "subject": "ICS", "courseNumber": "1010", "title": "Fictional Digital Tools", "description": "Fictional course with no prerequisites, used for browser testing." },
+  { "subject": "ICS", "courseNumber": "1110", "title": "Fictional Programming I", "description": "Fictional introductory course used for browser testing." },
+  { "subject": "ICS", "courseNumber": "2110", "title": "Fictional Programming II", "description": "Fictional course used for browser testing. Pre: 111." },
+  { "subject": "ICS", "courseNumber": "3110", "title": "Fictional Algorithms", "description": "Fictional course used for browser testing. Pre: 211 and 241." },
+  { "subject": "ICS", "courseNumber": "4990", "title": "Fictional Directed Reading", "description": "Fictional course used for browser testing. Pre: consent." }
+]

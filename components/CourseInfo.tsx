@@ -3,20 +3,18 @@
 
 import Link from "next/link";
 import { use, useMemo } from "react";
+import { useSearchParams } from "next/navigation";
 import useCourses from "@/components/useCourses";
 import useEligibilityHistory, { type EligibilityHistoryState } from "@/components/useEligibilityHistory";
 import CourseEligibility from "@/components/CourseEligibility";
 import EligibilityIndicator from "@/components/EligibilityIndicator";
+import EligibilityExplanation from "@/components/EligibilityExplanation";
+import CourseRequirements from "@/components/CourseRequirements";
 import { evaluateCourseEligibility } from "@/lib/eligibilityService";
 import { parseCourseKey, splitDescription } from "@/lib/courseInfo";
 import { formatCredits, groupSections } from "@/lib/courseSearch";
 
 type Section = ReturnType<typeof useCourses>["courses"][number];
-
-// The course detail page currently displays Spring 2027 courses at Manoa.
-const SEMESTER_LABEL = "Spring 2027";
-const TERM_CODE = "202730";
-const CAMPUS_CODE = "MAN";
 
 export default function CourseInfo({
   params,
@@ -24,12 +22,17 @@ export default function CourseInfo({
   params: Promise<{ courseKey: string }>;
 }) {
   const { courseKey } = use(params);
+  const searchParams = useSearchParams();
   const wanted = parseCourseKey(courseKey);
+
+  const termCode = searchParams.get("termCode") ?? "202730";
+  const campusCode = searchParams.get("campusCode") ?? "MAN";
+  const semesterLabel = searchParams.get("semester") ?? "Spring 2027";
 
   const { courses, loading, error } = useCourses(
     wanted?.subject ?? "",
-    TERM_CODE,
-    CAMPUS_CODE
+    termCode,
+    campusCode
   );
 
   const historyState = useEligibilityHistory();
@@ -78,7 +81,13 @@ export default function CourseInfo({
         )}
 
         {!loading && !error && course && (
-          <CourseDetails course={course} historyState={historyState} />
+          <CourseDetails
+            course={course}
+            historyState={historyState}
+            semesterLabel={semesterLabel}
+            termCode={termCode}
+            campusCode={campusCode}
+          />
         )}
       </div>
     </main>
@@ -88,15 +97,20 @@ export default function CourseInfo({
 function CourseDetails({
   course,
   historyState,
+  semesterLabel,
+  termCode,
+  campusCode,
 }: {
+  termCode: string;
+  campusCode: string;
   historyState: EligibilityHistoryState;
+  semesterLabel: string;
   course: ReturnType<typeof groupSections<Section>>[number];
 }) {
-  // Every section of a course carries the same description.
   const description =
     course.sections.find((s) => s.description?.trim())?.description ?? "";
 
-  const { summary, prerequisites } = splitDescription(description);
+  const { summary } = splitDescription(description);
 
   const eligibility =
     historyState.status === "signed_in"
@@ -143,12 +157,18 @@ function CourseDetails({
         </p>
       </header>
 
-      <div className="mt-8 grid gap-5 md:grid-cols-2">
+      {course.seatsOpen === null && (
+        <p role="status" className="mt-5 rounded-xl border border-[#e5d8ae] bg-[#fff8e6] px-4 py-3 text-sm text-[#805500]">
+          Live seat availability is unavailable for some sections. Other course information is still available.
+        </p>
+      )}
+
+      <div className="mt-8 grid items-start gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Card title="Course Information">
           <dl className="divide-y divide-[#e4ece7] text-sm sm:text-base">
             <InfoRow label="Credits" value={formatCredits(course.credits)} />
             <InfoRow label="Department" value={course.subject} />
-            <InfoRow label="Semester" value={SEMESTER_LABEL} />
+            <InfoRow label="Semester" value={semesterLabel} />
             <InfoRow
               label="Sections"
               value={`${course.sections.length} ${
@@ -157,33 +177,33 @@ function CourseDetails({
             />
             <InfoRow
               label="Seats open"
-              value={course.seatsOpen > 0 ? String(course.seatsOpen) : "Full"}
+              value={course.seatsOpen === null ? "Unknown" : course.seatsOpen > 0 ? String(course.seatsOpen) : "Full"}
             />
           </dl>
         </Card>
 
         <Card title="Prerequisites">
-          {prerequisites ? (
-            <p className="text-base leading-relaxed text-[#21443a]">
-              {prerequisites}
-            </p>
-          ) : (
-            <p className="text-base text-[#557166]">
-              No prerequisites are listed.
-            </p>
-          )}
-
-          <p className="mt-4 text-sm text-[#6b8479]">
-            Course numbers without a department refer to {course.subject} courses.
-          </p>
-
-          {eligibility && (
-            <div className="mt-4">
-              <EligibilityIndicator result={eligibility} />
-            </div>
-          )}
-
-          <CourseEligibility state={historyState} />
+          <div className="mb-4 border-b border-[#e4ece7] pb-4">
+            <h3 className="font-bold text-[#102e25]">Your eligibility</h3>
+            {eligibility && (
+              <div className="mt-2">
+                <EligibilityIndicator result={eligibility} />
+                <EligibilityExplanation result={eligibility} />
+              </div>
+            )}
+            {historyState.status === "loading" && (
+              <p className="mt-2 text-sm text-[#557166]">Checking academic history…</p>
+            )}
+            {historyState.status === "signed_out" && (
+              <p className="mt-2 text-sm text-[#557166]">Log in and upload your academic history to check your eligibility.</p>
+            )}
+            <CourseEligibility state={historyState} />
+          </div>
+          <CourseRequirements
+            course={{ ...course, description }}
+            history={historyState.status === "signed_in" ? historyState.history : undefined}
+            navigation={{ termCode, campusCode, semesterLabel }}
+          />
         </Card>
       </div>
 
@@ -220,12 +240,12 @@ function CourseDetails({
                   <td className="px-4 py-3">{formatMeetings(section)}</td>
                   <td className="px-4 py-3">{formatLocation(section)}</td>
                   <td className="px-4 py-3">
-                    {section.seatsAvailable ?? "?"}
+                    {section.seatsAvailable ?? "Unknown"}
                     {section.maximumEnrollment !== null &&
                       ` / ${section.maximumEnrollment}`}
                   </td>
                   <td className="px-4 py-3">
-                    {section.waitlistCount ?? 0}
+                    {section.waitlistCount ?? "Unknown"}
                   </td>
                 </tr>
               ))}

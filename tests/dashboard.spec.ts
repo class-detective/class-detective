@@ -95,7 +95,7 @@ test.describe('live dashboard', () => {
     await expect(social.getByRole('listitem')).toContainText(friend.major);
     await expect(social.getByText(requester.name, { exact: true })).toHaveCount(0);
     await expect(social.getByRole('link', { name: 'Friend requests (1)' })).toHaveAttribute('href', '/friends/requests');
-    await expect(social).toContainText('Shared semester plans are not available yet.');
+    await expect(social).toContainText('Manage semester-plan sharing from each friend');
   });
 
   test('an unavailable section does not show a false zero and can retry independently', async ({ page }) => {

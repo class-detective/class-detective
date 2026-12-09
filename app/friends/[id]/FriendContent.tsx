@@ -6,6 +6,9 @@ import ComparisonSchedule, { defaultScheduleColors, type ScheduleColorIndices } 
 import { alignCourses, sameSection, type Course, type Owner, type Semester } from "./comparison";
 import { comparisonSemesters, preferredSemester, sortedSemesters, type FriendPlanSnapshot } from "./friendPlanService";
 import { createFriendPlanService } from "./friendPlanClient";
+import SharedEligibility from "./SharedEligibility";
+
+const isDatabaseId = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
 
 const panel = "rounded-2xl border border-[#d4e2d7] bg-white p-5 shadow-sm sm:p-7";
 const primary = "rounded-xl bg-[#21833c] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#176c30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c] disabled:cursor-not-allowed disabled:opacity-50";
@@ -97,6 +100,7 @@ export default function FriendContent({ initialSnapshot }: { initialSnapshot: Fr
         </div>
       </div>
     </section>
+    {isDatabaseId(profile.id) && <SharedEligibility friendId={profile.id} friendName={profile.name} />}
     <div className="mt-5 min-w-0 space-y-5">
       <section aria-labelledby="weekly-schedule-heading" className="min-w-0 rounded-[24px] border border-[#dce9df] bg-white shadow-[0_12px_30px_rgba(22,62,43,0.06)]">
         <div className="h-2 rounded-t-[23px] bg-[#0a2d26]" />

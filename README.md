@@ -37,6 +37,16 @@ npm run dev
 
 The friends page stores unique six-digit friend codes and relationships in PostgreSQL. Codes are assigned when accounts are created; existing accounts receive new codes in the six-digit-code migration. Friend requests are persisted as pending records and become mutual friends when accepted; declining, canceling, or removing a connection deletes that record.
 
+## Unit tests
+
+After installing dependencies with `npm ci`, run all unit tests with:
+
+```bash
+npm run test:unit
+```
+
+The command discovers `*.test.mjs` and `*.test.cjs` files in `scripts/` and runs them with Node's built-in test runner. These tests do not need a running Next.js server, a database connection, or the live UH API. GitHub Actions runs them in a separate **Unit Tests** job alongside ESLint and Playwright. Add new assertion-based unit tests to `scripts/` using the same naming convention. The standalone prerequisite diagnostic scripts print results for manual inspection; they are not CI checks.
+
 ## Playwright database
 
 Set `PLAYWRIGHT_DATABASE_URL` and `PLAYWRIGHT_DATABASE_URL_POOLED` in `.env.local` to a dedicated test database. Playwright passes these to its Next.js test server as `DATABASE_URL` and `DATABASE_URL_POOLED`, so test requests use the test database rather than the regular app database. Apply migrations with `npm run db:migrate:playwright`, then run `npm run test:e2e`. Tests may leave records in this database; do not point these variables at development or production data.
@@ -56,6 +66,10 @@ npm run db:deploy
 ```
 
 Prisma loads `.env.local` and `.env` for CLI commands, and the generated Prisma client is refreshed before development and production builds. Course-plan records reference the Prisma-backed `User` model, so deploy the account migrations from PR #78 before this course-plan migration. Planner reads and writes require the migrations to be applied.
+
+## Classes you can take together
+
+On a friend's page, each student can turn on **Share my eligibility**. When both friends share, they can pick a term and subject and see the classes they are both eligible for, computed on the server from both saved transcripts (`lib/friendEligibility.ts`, `lib/sharedEligibility.ts`). Only matching classes are returned, never grades or course history. Classes either student already completed, or that need consent or review, are left out; "After current courses" means one of them is still taking a prerequisite. Sharing is stored per friendship in `FriendEligibilityShare` and is removed with the friendship. Course descriptions are read on the server from UH's class availability API (`lib/courseCatalog.ts`); Playwright points `COURSE_CATALOG_FIXTURE` at `tests/fixtures/course-catalog.json` instead.
 
 ## PDF transcripts
 

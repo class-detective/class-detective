@@ -57,8 +57,8 @@ export async function verifySessionToken(
     return null;
   }
 
-  if (session.expiresAt.getTime() <= Date.now()) {
-    await prisma.session.delete({ where: { id: session.id } });
+  if (!session.user || session.expiresAt.getTime() <= Date.now()) {
+    await prisma.session.deleteMany({ where: { id: session.id } });
     return null;
   }
 

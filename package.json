@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "contract:emit": "prisma contract emit",
+    "test:unit": "node --test \"scripts/*.test.mjs\" \"scripts/*.test.cjs\"",
     "test:e2e": "playwright test",
     "db:generate": "prisma generate --schema prisma/schema.prisma",
     "db:migrate": "prisma migrate dev --config prisma7.config.ts",
@@ -16,6 +17,7 @@
     "db:import-local-accounts": "tsx scripts/import-local-accounts.ts"
   },
   "dependencies": {
+    "@google/genai": "^3.7.0",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@prisma/orm-postgres": "^8.0.0-rc.24",
@@ -24,7 +26,8 @@
     "pdfjs-dist": "^5.7.284",
     "pg": "^8.23.1",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
@@ -36,6 +39,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "peggy": "^5.1.1",
     "prisma": "^7.10.1",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",

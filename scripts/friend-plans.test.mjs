@@ -21,6 +21,8 @@ const { sortedSemesters, preferredSemester, comparisonSemesters, friendRouteKey,
 const { createMockFriendPlanService } = await loadModule("mockFriendPlanService.js");
 const { adaptPlannerSemester, adaptPlannerPlans, adaptMeeting, parseMeetingTime, plannerTermCode } = await loadModule("planAdapter.js");
 const { getFriendPreview } = await loadModule("previewData.js");
+const { createFriendPlanService } = await loadModule("friendPlanClient.js");
+const { loadFriendPlans } = await loadModule("friendPlanLoader.js");
 
 const course = (code, sectionId, start, end, day = "Mon") => ({ code, name: code, sectionId, meetings: start === undefined ? [] : [{ day, start, end }] });
 const own = [course("ICS 311", "a", 540, 600), course("ICS 321", "b", 780, 840)];
@@ -136,19 +138,145 @@ test("failed requests do not update permissions; returned data is isolated", asy
   assert.deepEqual(await service.sharePlan("alpha", "Spring 2027"), ["Spring 2027"]);
 });
 
+const apiFriendId = "12345678-1234-4234-8234-123456789abc";
+const apiSnapshot = { ...snapshot, profile: { ...profile, id: apiFriendId } };
+const apiPath = `/api/friends/${apiFriendId}/plans`;
+const jsonResponse = (data, status = 200) => new Response(JSON.stringify(data), { status });
+
 test("production never loads fictional profiles or permits simulated sharing", async () => {
   const before = process.env.NODE_ENV;
+  const calls = [];
+  const fetcher = async (url, options) => {
+    calls.push({ url, method: options.method });
+    return jsonResponse({ error: "This friend could not be found." }, 404);
+  };
   try {
-    const { loadFriendPlans } = await loadModule("friendPlanLoader.js");
-    const { createFriendPlanService } = await loadModule("friendPlanClient.js");
     process.env.NODE_ENV = "production";
     assert.equal(await loadFriendPlans("viewer", "alex"), null);
-    await assert.rejects(createFriendPlanService(snapshot).sharePlan("alpha", "Spring 2027"));
+    const service = createFriendPlanService(snapshot, fetcher);
+    await assert.rejects(service.getSnapshot("alpha"), /This friend could not be found/);
+    await assert.rejects(service.sharePlan("alpha", "Spring 2027"), /This friend could not be found/);
+    assert.deepEqual(calls, [
+      { url: "/api/friends/alpha/plans", method: "GET" },
+      { url: "/api/friends/alpha/plans", method: "POST" },
+    ]);
     process.env.NODE_ENV = "development";
     assert.equal((await loadFriendPlans("viewer", "alex")).profile.id, "alex");
     assert.equal(await loadFriendPlans("", "alex"), null);
+    assert.deepEqual(await createFriendPlanService(snapshot, fetcher).sharePlan("alpha", "Spring 2027"), ["Spring 2027"]);
+    assert.equal(calls.length, 2);
   } finally {
     if (before === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = before;
   }
+});
+
+test("loads actual friend plans from the API even in development", async () => {
+  const before = process.env.NODE_ENV;
+  const calls = [];
+  try {
+    process.env.NODE_ENV = "development";
+    const service = createFriendPlanService(apiSnapshot, async (url, options) => {
+      calls.push({ url, options });
+      return jsonResponse(apiSnapshot);
+    });
+    assert.deepEqual(await service.getSnapshot(apiFriendId), apiSnapshot);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, apiPath);
+    assert.equal(calls[0].options.method, "GET");
+    assert.equal(calls[0].options.cache, "no-store");
+    assert.equal(calls[0].options.body, undefined);
+  } finally {
+    if (before === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = before;
+  }
+});
+
+test("sends explicit share and revoke requests to the persistent API", async () => {
+  const calls = [];
+  const service = createFriendPlanService(apiSnapshot, async (url, options) => {
+    const body = JSON.parse(options.body);
+    calls.push({ url, method: options.method, cache: options.cache, headers: options.headers, body });
+    return jsonResponse({ sharingPermissions: body.share ? ["Spring 2027"] : [] });
+  });
+  assert.deepEqual(await service.sharePlan(apiFriendId, "Spring 2027"), ["Spring 2027"]);
+  assert.deepEqual(await service.stopSharingPlan(apiFriendId, "Spring 2027"), []);
+  assert.deepEqual(calls, [true, false].map(share => ({
+    url: apiPath,
+    method: "POST",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: { semester: "Spring 2027", share },
+  })));
+});
+
+test("rejects mismatched friend IDs before sending any API requests", async () => {
+  let calls = 0;
+  const service = createFriendPlanService(apiSnapshot, async () => {
+    calls += 1;
+    return jsonResponse(apiSnapshot);
+  });
+  await assert.rejects(service.getSnapshot("another-friend"), /Friend not found/);
+  await assert.rejects(service.sharePlan("another-friend", "Spring 2027"), /Friend not found/);
+  await assert.rejects(service.stopSharingPlan("another-friend", "Spring 2027"), /Friend not found/);
+  assert.equal(calls, 0);
+});
+
+test("preserves authentication, friendship, and unavailable semester API errors", async () => {
+  for (const [status, message] of [
+    [401, "Not signed in."],
+    [404, "This friend could not be found."],
+    [409, "This semester plan is no longer available."],
+  ]) {
+    const service = createFriendPlanService(apiSnapshot, async () => jsonResponse({ error: message }, status));
+    await assert.rejects(service.getSnapshot(apiFriendId), { message });
+    await assert.rejects(service.sharePlan(apiFriendId, "Spring 2027"), { message });
+    await assert.rejects(service.stopSharingPlan(apiFriendId, "Spring 2027"), { message });
+  }
+});
+
+test("rejects malformed snapshots from the API", async () => {
+  const malformed = [
+    null,
+    [],
+    { ...apiSnapshot, profile: { id: apiFriendId, name: "Alex" } },
+    { ...apiSnapshot, ownPlans: [] },
+    { ...apiSnapshot, sharedPlans: { "Spring 2027": { published: true, courses: [{ ...friend[0], meetings: [{ day: "Invalid", start: 540, end: 600 }] }] } } },
+    { ...apiSnapshot, sharingPermissions: ["Invalid semester"] },
+  ];
+  for (const response of malformed) {
+    const service = createFriendPlanService(apiSnapshot, async () => jsonResponse(response));
+    await assert.rejects(service.getSnapshot(apiFriendId), /Friend plans returned an invalid response/);
+  }
+});
+
+test("rejects malformed sharing permissions instead of treating them as successful updates", async () => {
+  for (const response of [null, {}, { sharingPermissions: "Spring 2027" }, { sharingPermissions: [42] }, { sharingPermissions: ["Winter 2027"] }]) {
+    const service = createFriendPlanService(apiSnapshot, async () => jsonResponse(response));
+    await assert.rejects(service.sharePlan(apiFriendId, "Spring 2027"), /Plan sharing returned an invalid response/);
+    await assert.rejects(service.stopSharingPlan(apiFriendId, "Spring 2027"), /Plan sharing returned an invalid response/);
+  }
+});
+
+test("handles non-JSON responses and generic server errors", async () => {
+  for (const fetcher of [
+    async () => new Response("not JSON", { status: 502 }),
+    async () => jsonResponse({ unexpected: true }, 500),
+  ]) {
+    const service = createFriendPlanService(apiSnapshot, fetcher);
+    await assert.rejects(service.getSnapshot(apiFriendId), /Unable to update plan sharing/);
+    await assert.rejects(service.sharePlan(apiFriendId, "Spring 2027"), /Unable to update plan sharing/);
+  }
+});
+
+test("allows a failed network request to be retried without simulated sharing", async () => {
+  let calls = 0;
+  const service = createFriendPlanService(apiSnapshot, async () => {
+    calls += 1;
+    if (calls === 1) throw new Error("Network unavailable");
+    return jsonResponse({ sharingPermissions: ["Spring 2027"] });
+  });
+  await assert.rejects(service.sharePlan(apiFriendId, "Spring 2027"), /Network unavailable/);
+  assert.deepEqual(await service.sharePlan(apiFriendId, "Spring 2027"), ["Spring 2027"]);
+  assert.equal(calls, 2);
 });

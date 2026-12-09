@@ -1,0 +1,186 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { courseHref } from "@/lib/courseInfo";
+import { fetchPublishedTerms, latestReferenceTerm, termLabel } from "@/app/planner/courseData";
+
+type Sharing = { sharing: boolean; friendSharing: boolean };
+type SharedCourse = { subject: string; courseNumber: string; title: string; status: "eligible" | "after_current" };
+type Result =
+  | ({ status: "not_sharing" } & Sharing)
+  | ({ status: "missing_transcript"; missing: "you" | "friend" | "both" } & Sharing)
+  | ({ status: "ready"; courses: SharedCourse[] } & Sharing);
+
+const panel = "rounded-2xl border border-[#d4e2d7] bg-white p-5 shadow-sm sm:p-7";
+const primary = "rounded-xl bg-[#21833c] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#176c30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c] disabled:cursor-not-allowed disabled:opacity-50";
+const secondary = "rounded-xl border border-[#b7cdbd] px-4 py-3 text-sm font-bold text-[#215735] transition hover:bg-[#edf5ee] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c] disabled:cursor-not-allowed disabled:opacity-50";
+const field = "mt-2 w-full rounded-lg border border-[#bfcec5] bg-[#fbfdfb] px-3 py-3 text-sm focus:outline-2 focus:outline-[#21833c] disabled:opacity-50";
+const note = "rounded-lg bg-[#f5faf5] p-3 text-sm text-[#516f62]";
+
+async function readError(response: Response, fallback: string) {
+  const body = (await response.json().catch(() => null)) as { error?: string } | null;
+  return body?.error ?? fallback;
+}
+
+/** "Classes you can take together": opt-in eligibility sharing with one friend (#65). */
+export default function SharedEligibility({ friendId, friendName }: { friendId: string; friendName: string }) {
+  const firstName = friendName.split(" ")[0];
+  const url = `/api/friends/${encodeURIComponent(friendId)}/eligibility`;
+  const [sharing, setSharing] = useState<Sharing | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [updating, setUpdating] = useState(false);
+  const busy = useRef(false);
+  const [terms, setTerms] = useState<string[]>([]);
+  const [term, setTerm] = useState("");
+  const [subject, setSubject] = useState("ICS");
+  const [searching, setSearching] = useState(false);
+  const [result, setResult] = useState<{ term: string; subject: string; data: Result } | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    (async () => {
+      try {
+        const response = await fetch(url, { cache: "no-store", signal: controller.signal });
+        if (!response.ok) throw new Error(await readError(response, "Unable to load eligibility sharing."));
+        if (!controller.signal.aborted) setSharing((await response.json()) as Sharing);
+      } catch (cause) {
+        if (!controller.signal.aborted) setLoadError(cause instanceof Error ? cause.message : "Unable to load eligibility sharing.");
+      }
+    })();
+    void fetchPublishedTerms().then((info) => {
+      if (controller.signal.aborted) return;
+      setTerms([...info.terms].sort().reverse());
+      setTerm((current) => current || latestReferenceTerm(info));
+    });
+    return () => controller.abort();
+  }, [url]);
+
+  async function toggleSharing() {
+    if (!sharing || busy.current) return;
+    busy.current = true;
+    setUpdating(true);
+    setError("");
+    try {
+      const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ share: !sharing.sharing }) });
+      if (!response.ok) throw new Error(await readError(response, "Unable to update eligibility sharing."));
+      setSharing((await response.json()) as Sharing);
+      setResult(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to update eligibility sharing.");
+    } finally {
+      busy.current = false;
+      setUpdating(false);
+    }
+  }
+
+  async function findClasses(event: React.FormEvent) {
+    event.preventDefault();
+    const subjectCode = subject.trim().toUpperCase();
+    if (!term || !/^[A-Z]{2,5}$/.test(subjectCode) || busy.current) {
+      setError("Enter a subject code such as ICS or MATH.");
+      return;
+    }
+    busy.current = true;
+    setSearching(true);
+    setError("");
+    try {
+      const response = await fetch(`${url}?termCode=${term}&subjectCode=${subjectCode}`, { cache: "no-store" });
+      if (!response.ok) throw new Error(await readError(response, "Unable to find classes. Please try again."));
+      const data = (await response.json()) as Result;
+      setSharing({ sharing: data.sharing, friendSharing: data.friendSharing });
+      setResult({ term, subject: subjectCode, data });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to find classes. Please try again.");
+    } finally {
+      busy.current = false;
+      setSearching(false);
+    }
+  }
+
+  const bothSharing = sharing?.sharing === true && sharing.friendSharing;
+  const data = result?.data;
+
+  return (
+    <section className={`${panel} mt-5`} aria-labelledby="shared-eligibility-heading">
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-8">
+        <div>
+          <h2 id="shared-eligibility-heading" className="text-xl font-bold">Classes you can take together</h2>
+          <p className="mt-1 text-sm text-[#516f62]">See which classes you and {firstName} are both eligible for, based on your saved transcripts.</p>
+          <p className="mt-2 text-xs leading-relaxed text-[#516f62]">Only the matching classes are shared. Neither of you can see the other&apos;s grades or course history, and you can stop sharing at any time.</p>
+        </div>
+        <div className="min-w-0">
+          {loadError ? <p role="alert" className="text-sm text-red-800">{loadError}</p> : !sharing ? <p className="text-sm text-[#516f62]">Loading…</p> : (
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                <button type="button" onClick={() => void toggleSharing()} disabled={updating} aria-pressed={sharing.sharing} className={sharing.sharing ? secondary : primary}>
+                  {updating ? "Updating…" : sharing.sharing ? "Stop sharing eligibility" : "Share my eligibility"}
+                </button>
+              </div>
+              <p role="status" className="mt-3 text-sm text-[#516f62]">
+                {bothSharing
+                  ? `You and ${firstName} are both sharing eligibility.`
+                  : sharing.sharing
+                    ? `You're sharing. ${firstName} hasn't shared their eligibility with you yet.`
+                    : sharing.friendSharing
+                      ? `${firstName} is sharing with you. Share yours to see classes you can take together.`
+                      : `Neither of you is sharing eligibility yet.`}
+              </p>
+            </>
+          )}
+        </div>
+      </div>
+
+      {bothSharing && (
+        <form onSubmit={(event) => void findClasses(event)} className="mt-5 flex flex-wrap items-end gap-3 border-t border-[#e0e9e2] pt-5">
+          <div className="min-w-0 basis-44">
+            <label className="block text-sm font-semibold" htmlFor="together-term">Term</label>
+            <select id="together-term" value={term} disabled={searching || !terms.length} onChange={(event) => setTerm(event.target.value)} className={field}>
+              {terms.map((code) => <option key={code} value={code}>{termLabel(code)}</option>)}
+            </select>
+          </div>
+          <div className="min-w-0 basis-32">
+            <label className="block text-sm font-semibold" htmlFor="together-subject">Subject</label>
+            <input id="together-subject" value={subject} maxLength={5} disabled={searching} onChange={(event) => setSubject(event.target.value.toUpperCase())} className={`${field} uppercase`} />
+          </div>
+          <button type="submit" disabled={searching || !term} className={primary}>{searching ? "Finding classes…" : "Find classes"}</button>
+        </form>
+      )}
+
+      {error && <p role="alert" className="mt-4 rounded-lg border border-[#f0caca] bg-[#fff0f0] p-3 text-sm text-[#991b1b]">{error}</p>}
+
+      {bothSharing && data && result && (
+        <div className="mt-5" aria-live="polite">
+          {data.status === "missing_transcript" ? (
+            <p className={note}>
+              {data.missing === "friend"
+                ? `${firstName} hasn't saved a transcript yet.`
+                : <>{data.missing === "both" ? `Neither of you has saved a transcript yet. ` : ""}Save your transcript on the <Link href="/upload" className="font-semibold text-[#21833c] underline">Upload page</Link> first.</>}
+            </p>
+          ) : data.status === "ready" && data.courses.length === 0 ? (
+            <p className={note}>No {result.subject} classes in {termLabel(result.term)} that you&apos;re both eligible for.</p>
+          ) : data.status === "ready" ? (
+            <>
+              <p className="text-sm font-semibold">{data.courses.length} {result.subject} {data.courses.length === 1 ? "class" : "classes"} in {termLabel(result.term)} you can take together</p>
+              <ul className="mt-3 divide-y divide-[#e0e9e2]">
+                {data.courses.map((course) => (
+                  <li key={`${course.subject}-${course.courseNumber}`} className="py-1">
+                    <a href={courseHref(course.subject, course.courseNumber)} target="_blank" rel="noopener noreferrer" className="group flex flex-wrap items-center justify-between gap-2 rounded-lg px-2 py-2 transition hover:bg-[#f0f6f1] focus-visible:outline-2 focus-visible:outline-[#236a3c]">
+                      <span className="min-w-0">
+                        <span className="block font-bold group-hover:text-[#287344] group-hover:underline">{course.subject} {course.courseNumber}</span>
+                        <span className="block text-xs text-[#516f62]">{course.title}</span>
+                      </span>
+                      {course.status === "after_current" && <span className="rounded-full bg-[#fff6dc] px-2.5 py-1 text-xs font-semibold text-[#7a5a00]">After current courses</span>}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-xs text-[#516f62]">&quot;After current courses&quot; means one of you still needs to finish a course in progress. Classes that need instructor consent or manual review aren&apos;t listed.</p>
+            </>
+          ) : null}
+        </div>
+      )}
+    </section>
+  );
+}

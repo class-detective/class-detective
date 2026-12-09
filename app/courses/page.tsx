@@ -9,10 +9,15 @@ import useEligibilityHistory from "@/components/useEligibilityHistory";
 import CourseEligibility from "@/components/CourseEligibility";
 import EligibilityIndicator from "@/components/EligibilityIndicator";
 import InstructorRatings from "@/components/InstructorRatings";
-import { evaluateCourseEligibility, type EligibilityResult } from "@/lib/eligibilityService";
+import EligibilityExplanation from "@/components/EligibilityExplanation";
+import {
+  evaluateCourseEligibility,
+  type EligibilityResult,
+} from "@/lib/eligibilityService";
 import { courseHref } from "@/lib/courseInfo";
 import {
   formatCredits,
+  formatSeatsOpen,
   groupSections,
   matchesSearch,
   type CourseGroup,
@@ -56,7 +61,6 @@ const DEFAULT_CAMPUS = "MAN";
 export default function CoursesPage() {
   const historyState = useEligibilityHistory();
 
-  // Semester and campus state
   const [selectedTermCode, setSelectedTermCode] =
     useState(DEFAULT_TERM_CODE);
   const [selectedCampus, setSelectedCampus] =
@@ -72,7 +76,6 @@ export default function CoursesPage() {
       (campus) => campus.code === selectedCampus
     )?.name ?? selectedCampus;
 
-  // Subject dropdown state
   const [selectedSubject, setSelectedSubject] =
     useState(DEFAULT_SUBJECT);
   const [subjectCodes, setSubjectCodes] = useState<string[]>([]);
@@ -82,7 +85,6 @@ export default function CoursesPage() {
   const [subjectsLoading, setSubjectsLoading] = useState(true);
   const [subjectsError, setSubjectsError] = useState(false);
 
-  // Fetch courses for the selected department, semester, and campus
   const { courses, loading, error } = useCourses(
     selectedSubject,
     selectedTermCode,
@@ -92,7 +94,6 @@ export default function CoursesPage() {
   const [query, setQuery] = useState("");
   const [openKey, setOpenKey] = useState<string | null>(null);
 
-  // Fetch available departments whenever the semester or campus changes
   useEffect(() => {
     const controller = new AbortController();
 
@@ -129,9 +130,6 @@ export default function CoursesPage() {
         const subjects = data as string[];
 
         setSubjectCodes(subjects);
-
-        // Keep the current department even if it has no classes
-        // at the newly selected campus or semester.
       } catch (error) {
         if (
           error instanceof Error &&
@@ -155,7 +153,6 @@ export default function CoursesPage() {
     return () => controller.abort();
   }, [selectedTermCode, selectedCampus]);
 
-  // Filter subjects based on dropdown search
   const filteredSubjects = useMemo(() => {
     return subjectCodes.filter((subject) =>
       subject
@@ -164,26 +161,48 @@ export default function CoursesPage() {
     );
   }, [subjectCodes, subjectSearch]);
 
-  // Group and search courses
   const allCourses = useMemo(
     () => groupSections(courses),
     [courses]
   );
+
   const eligibilityByCourse = useMemo(() => {
-    if (historyState.status !== "signed_in") return new Map<string, EligibilityResult>();
+    if (historyState.status !== "signed_in") {
+      return new Map<string, EligibilityResult>();
+    }
+
     const history = historyState.history;
-    return new Map(allCourses.map((course) => [course.key, evaluateCourseEligibility({
-      subject: course.subject,
-      courseNumber: course.courseNumber,
-      description: course.sections.find((section) => section.description?.trim())?.description,
-    }, history)]));
+    if (process.env.NODE_ENV === "development") {
+      allCourses
+        .filter(
+          (course) =>
+            course.subject === "MATH" &&
+            course.courseNumber === "252A"
+        )
+    }
+
+    return new Map(
+      allCourses.map((course) => [
+        course.key,
+        evaluateCourseEligibility(
+          {
+            subject: course.subject,
+            courseNumber: course.courseNumber,
+            description: course.sections.find(
+              (section) => section.description?.trim()
+            )?.description,
+          },
+          history,
+        ),
+      ])
+    );
   }, [allCourses, historyState]);
+
   const results = useMemo(
     () => allCourses.filter((course) => matchesSearch(course, query)),
     [allCourses, query]
   );
 
-  // Handle semester changes
   function handleSemesterChange(termCode: string) {
     setSelectedTermCode(termCode);
     setSubjectDropdownOpen(false);
@@ -192,7 +211,6 @@ export default function CoursesPage() {
     setOpenKey(null);
   }
 
-  // Handle campus changes
   function handleCampusChange(campusCode: string) {
     setSelectedCampus(campusCode);
     setSubjectDropdownOpen(false);
@@ -216,7 +234,6 @@ export default function CoursesPage() {
           <CourseEligibility state={historyState} />
         </header>
 
-        {/* Search bar */}
         <div className="mt-8">
           <label htmlFor="course-search" className="sr-only">
             Search by course code or name
@@ -243,7 +260,6 @@ export default function CoursesPage() {
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-            {/* Department Dropdown */}
             <div className="relative">
               <button
                 type="button"
@@ -361,7 +377,6 @@ export default function CoursesPage() {
               )}
             </div>
 
-            {/* Campus Dropdown */}
             <label htmlFor="campus-select" className="sr-only">
               Select campus
             </label>
@@ -381,7 +396,6 @@ export default function CoursesPage() {
               ))}
             </select>
 
-            {/* Semester Dropdown */}
             <label htmlFor="semester-select" className="sr-only">
               Select semester
             </label>
@@ -412,7 +426,6 @@ export default function CoursesPage() {
           </div>
         </div>
 
-        {/* Results */}
         <section aria-label="Search results" className="mt-6">
           {loading && <StatusMessage>Loading courses…</StatusMessage>}
 
@@ -421,6 +434,12 @@ export default function CoursesPage() {
               We couldn&apos;t load courses right now. Please try again in a
               moment.
             </StatusMessage>
+          )}
+
+          {!loading && !error && allCourses.some((course) => course.seatsOpen === null) && (
+            <p role="status" className="mb-4 rounded-xl border border-[#e5d8ae] bg-[#fff8e6] px-4 py-3 text-sm text-[#805500]">
+              Live seat availability is unavailable for some sections. Other course information is still available.
+            </p>
           )}
 
           {!loading && !error && results.length === 0 && (
@@ -437,7 +456,6 @@ export default function CoursesPage() {
                 <CourseRow
                   key={course.key}
                   course={course}
-                  campusCode={selectedCampus}
                   eligibility={eligibilityByCourse.get(course.key)}
                   open={openKey === course.key}
                   onToggle={() =>
@@ -445,6 +463,9 @@ export default function CoursesPage() {
                       current === course.key ? null : course.key
                     )
                   }
+                  termCode={selectedTermCode}
+                  campusCode={selectedCampus}
+                  semesterLabel={selectedSemester.label}
                 />
               ))}
             </ul>
@@ -457,19 +478,30 @@ export default function CoursesPage() {
 
 function CourseRow({
   course,
-  campusCode,
   open,
   onToggle,
   eligibility,
+  termCode,
+  campusCode,
+  semesterLabel,
 }: {
   course: CourseGroup<Section>;
-  campusCode: string;
   open: boolean;
   onToggle: () => void;
   eligibility?: EligibilityResult;
+  termCode: string;
+  campusCode: string;
+  semesterLabel: string;
 }) {
   const panelId = `sections-${course.key}`;
   const sectionCount = course.sections.length;
+
+  const detailsHref = `${courseHref(
+    course.subject,
+    course.courseNumber
+  )}?termCode=${termCode}&campusCode=${campusCode}&semester=${encodeURIComponent(
+    semesterLabel
+  )}`;
 
   return (
     <li className="overflow-hidden rounded-2xl border border-[#dbe6df] bg-white shadow-[0_6px_20px_rgba(24,63,46,0.06)]">
@@ -500,14 +532,14 @@ function CourseRow({
 
           <span
             className={`rounded-full px-3 py-1 font-semibold ${
-              course.seatsOpen > 0
+              course.seatsOpen === null
+                ? "bg-[#f2eee3] text-[#805500]"
+                : course.seatsOpen > 0
                 ? "bg-[#e3f6df] text-[#1f6b37]"
                 : "bg-[#f3e9e7] text-[#8a3b2e]"
             }`}
           >
-            {course.seatsOpen > 0
-              ? `${course.seatsOpen} seats open`
-              : "Full"}
+            {formatSeatsOpen(course.seatsOpen)}
           </span>
 
           <svg
@@ -527,10 +559,17 @@ function CourseRow({
           id={panelId}
           className="border-t border-[#e4ece7] bg-[#fbfdfb] px-5 py-4 sm:px-6"
         >
+          {eligibility && eligibility.status !== "unchecked" && eligibility.messages.length > 0 && (
+            <div className="mb-4 rounded-xl border border-[#dbe6df] bg-white px-4 py-3">
+              <p className="text-sm font-bold text-[#102e25]">Your eligibility</p>
+              <EligibilityIndicator result={eligibility} />
+              <EligibilityExplanation result={eligibility} />
+            </div>
+          )}
           <SectionTable sections={course.sections} campusCode={campusCode} />
 
           <Link
-            href={courseHref(course.subject, course.courseNumber)}
+            href={detailsHref}
             className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#123f35] px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#0b3029] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#278447]"
           >
             View course details <span aria-hidden="true">→</span>
@@ -567,7 +606,7 @@ function SectionTable({ sections, campusCode }: { sections: Section[]; campusCod
               </td>
               <td className="py-2 pr-4">{formatMeetings(section)}</td>
               <td className="py-2">
-                {section.seatsAvailable ?? "?"}
+                {section.seatsAvailable ?? "Unknown"}
                 {section.maximumEnrollment !== null &&
                   ` / ${section.maximumEnrollment}`}
               </td>

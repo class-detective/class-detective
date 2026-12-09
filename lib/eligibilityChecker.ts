@@ -20,16 +20,27 @@ export interface EligibilityResult {
   reasons: string[];
 }
 
-const passingGrades = new Set([
-  "A+",
-  "A",
-  "A-",
-  "B+",
-  "B",
-  "B-",
-  "C+",
-  "C",
-]);
+export interface CourseCatalogEntry {
+  subject: string;
+  courseNumber: string;
+  description?: string | null;
+}
+
+const gradeValues: Record<string, number> = {
+  "A+": 13,
+  A: 12,
+  "A-": 11,
+  "B+": 10,
+  B: 9,
+  "B-": 8,
+  "C+": 7,
+  C: 6,
+  "C-": 5,
+  "D+": 4,
+  D: 3,
+  "D-": 2,
+  F: 1,
+};
 
 function normalizeSubject(subject: string): string {
   return subject.trim().toUpperCase();
@@ -43,23 +54,53 @@ function normalizeStatus(status: string): string {
   return status.trim().toLowerCase().replace(/[\s-]+/g, "_");
 }
 
+function normalizeGrade(grade: string): string {
+  return grade.trim().toUpperCase();
+}
+
+function meetsMinimumGrade(
+  grade: string | null,
+  minimumGrade: string
+): boolean {
+  if (!grade) {
+    return false;
+  }
+
+  const actualValue = gradeValues[normalizeGrade(grade)];
+  const requiredValue = gradeValues[normalizeGrade(minimumGrade)];
+
+  return (
+    actualValue !== undefined &&
+    requiredValue !== undefined &&
+    actualValue >= requiredValue
+  );
+}
+
 function uniqueReasons(reasons: string[]): string[] {
   return [...new Set(reasons)];
 }
 
-export function hasPassedCourse(subject: string, courseNumber: string, transcript: TranscriptCourse[]): boolean {
-  return transcript.some((course) =>
-    normalizeSubject(course.subject) === normalizeSubject(subject) &&
-    normalizeCourseNumber(course.courseNumber) === normalizeCourseNumber(courseNumber) &&
-    normalizeStatus(course.status) === "completed" &&
-    course.grade !== null && passingGrades.has(course.grade.trim().toUpperCase())
+export function hasPassedCourse(
+  subject: string,
+  courseNumber: string,
+  transcript: TranscriptCourse[],
+  minimumGrade = "C"
+): boolean {
+  return transcript.some(
+    (course) =>
+      normalizeSubject(course.subject) === normalizeSubject(subject) &&
+      normalizeCourseNumber(course.courseNumber) ===
+        normalizeCourseNumber(courseNumber) &&
+      normalizeStatus(course.status) === "completed" &&
+      meetsMinimumGrade(course.grade, minimumGrade)
   );
 }
 
 function checkCourse(
   subject: string,
   courseNumber: string,
-  transcript: TranscriptCourse[]
+  transcript: TranscriptCourse[],
+  minimumGrade = "C"
 ): EligibilityResult {
   const matchingCourses = transcript.filter(
     (course) =>
@@ -75,12 +116,19 @@ function checkCourse(
     };
   }
 
-  const passed = hasPassedCourse(subject, courseNumber, matchingCourses);
-
-  if (passed) {
+  if (
+    hasPassedCourse(
+      subject,
+      courseNumber,
+      matchingCourses,
+      minimumGrade
+    )
+  ) {
     return {
       status: "eligible",
-      reasons: [`Completed ${subject} ${courseNumber} with a passing grade`],
+      reasons: [
+        `Completed ${subject} ${courseNumber} with a grade of ${minimumGrade} or better`,
+      ],
     };
   }
 
@@ -99,14 +147,15 @@ function checkCourse(
     (course) =>
       normalizeStatus(course.status) === "completed" &&
       course.grade !== null &&
-      !passingGrades.has(course.grade.trim().toUpperCase())
+      gradeValues[normalizeGrade(course.grade)] !== undefined &&
+      !meetsMinimumGrade(course.grade, minimumGrade)
   );
 
   if (unsuccessful) {
     return {
       status: "not_eligible",
       reasons: [
-        `${subject} ${courseNumber} does not have a passing grade of C or better`,
+        `${subject} ${courseNumber} requires a grade of ${minimumGrade} or better`,
       ],
     };
   }
@@ -119,18 +168,7 @@ function checkCourse(
   };
 }
 
-// Combine results for AND requirements.
-// Every requirement must be satisfied.
-//
-// Priority:
-// 1. not_eligible
-// 2. needs_review
-// 3. pending
-// 4. need_approval
-// 5. eligible
-function combineAnd(
-  results: EligibilityResult[]
-): EligibilityResult {
+function combineAnd(results: EligibilityResult[]): EligibilityResult {
   const unresolvedResults = results.filter(
     (result) => result.status !== "eligible"
   );
@@ -177,33 +215,13 @@ function combineAnd(
   };
 }
 
-// Combine results for OR requirements.
-// Only one alternative needs to be satisfied.
-//
-// An in-progress alternative can still satisfy the requirement.
-// Do not treat all alternatives as independently required courses.
-function combineOr(
-  results: EligibilityResult[]
-): EligibilityResult {
+function combineOr(results: EligibilityResult[]): EligibilityResult {
   const eligible = results.find(
     (result) => result.status === "eligible"
   );
 
   if (eligible) {
     return eligible;
-  }
-
-  const pending = results.filter(
-    (result) => result.status === "pending"
-  );
-
-  if (pending.length > 0) {
-    return {
-      status: "pending",
-      reasons: uniqueReasons(
-        pending.flatMap((result) => result.reasons)
-      ),
-    };
   }
 
   const needsReview = results.filter(
@@ -219,6 +237,19 @@ function combineOr(
     };
   }
 
+  const pending = results.filter(
+    (result) => result.status === "pending"
+  );
+
+  if (pending.length > 0) {
+    return {
+      status: "pending",
+      reasons: uniqueReasons(
+        pending.flatMap((result) => result.reasons)
+      ),
+    };
+  }
+
   if (results.some((result) => result.status === "need_approval")) {
     return {
       status: "need_approval",
@@ -228,11 +259,9 @@ function combineOr(
     };
   }
 
-  // None of the alternatives is satisfied.
-  // Do not list every missing alternative as if all were required.
   const failed = results.some((result) =>
     result.reasons.some((reason) =>
-      reason.includes("does not have a passing grade")
+      reason.includes("requires a grade of")
     )
   );
 
@@ -240,40 +269,10 @@ function combineOr(
     status: "not_eligible",
     reasons: [
       failed
-        ? "None of the alternative prerequisite courses have been satisfied with a passing grade."
+        ? "None of the alternative prerequisite courses have been satisfied with the required minimum grade."
         : "None of the alternative prerequisite courses have been satisfied.",
     ],
   };
-}
-
-// Checks whether a manual-review requirement is mandatory within
-// a concurrent group.
-//
-// For AND, every branch is required, so any manual-review requirement
-// is mandatory.
-//
-// For OR, another branch may be enough, so every branch would need
-// manual review before review is unavoidable.
-function hasMandatoryReview(
-  prerequisite: Prerequisite
-): boolean {
-  switch (prerequisite.type) {
-    case "STANDING":
-    case "REVIEW":
-      return true;
-
-    case "AND":
-      return prerequisite.requirements.some(hasMandatoryReview);
-
-    case "OR":
-      return prerequisite.requirements.every(hasMandatoryReview);
-
-    case "CONCURRENT":
-      return hasMandatoryReview(prerequisite.requirement);
-
-    default:
-      return false;
-  }
 }
 
 function evaluateConcurrent(
@@ -287,43 +286,36 @@ function evaluateConcurrent(
   }
 
   if (result.status === "pending") {
-    if (hasMandatoryReview(requirement)) {
-      return {
-        status: "needs_review",
-        reasons: [
-          ...result.reasons,
-          "Concurrent enrollment may be permitted, but another requirement in this group must be manually verified",
-        ],
-      };
-    }
-
     return {
       status: "eligible",
       reasons: [
         ...result.reasons,
-        "Concurrent enrollment is permitted for this prerequisite",
+        "This prerequisite may be taken concurrently with the requested course",
       ],
     };
   }
 
-  // A failed course cannot automatically be waived by concurrent enrollment.
-  if (
-    result.status === "not_eligible" &&
-    result.reasons.some((reason) =>
-      reason.includes("does not have a passing grade")
-    )
-  ) {
-    return result;
+  if (result.status === "not_eligible") {
+    const failed = result.reasons.some(
+      (reason) =>
+        reason.includes("requires a grade of") ||
+        reason.includes("does not have a passing grade")
+    );
+
+    if (failed) {
+      return result;
+    }
+
+    return {
+      status: "needs_review",
+      reasons: [
+        ...result.reasons,
+        "This course may need to be taken concurrently with the requested course",
+      ],
+    };
   }
 
-  // Missing or uncertain prerequisites need manual confirmation.
-  return {
-    status: "needs_review",
-    reasons: [
-      ...result.reasons,
-      "This prerequisite may be taken concurrently, but concurrent enrollment must be verified",
-    ],
-  };
+  return result;
 }
 
 function evaluatePrerequisite(
@@ -335,7 +327,8 @@ function evaluatePrerequisite(
       return checkCourse(
         prerequisite.subject,
         prerequisite.courseNumber,
-        transcript
+        transcript,
+        prerequisite.minimumGrade ?? "C"
       );
 
     case "CONSENT":
@@ -366,18 +359,62 @@ function evaluatePrerequisite(
         ],
       };
 
+    case "COREQUISITE":
+      return {
+        status: "needs_review",
+        reasons: [
+          `Corequisite requires verification: ${prerequisite.description}`,
+        ],
+      };
+
     case "CONCURRENT":
       return evaluateConcurrent(
         prerequisite.requirement,
         transcript
       );
 
-    case "AND":
+    case "AND": {
+      const corequisites = prerequisite.requirements.filter(
+        (requirement) => requirement.type === "COREQUISITE"
+      );
+
+      const otherRequirements = prerequisite.requirements.filter(
+        (requirement) => requirement.type !== "COREQUISITE"
+      );
+
+      if (corequisites.length > 0) {
+        const prerequisiteResult =
+          otherRequirements.length > 0
+            ? combineAnd(
+                otherRequirements.map((requirement) =>
+                  evaluatePrerequisite(requirement, transcript)
+                )
+              )
+            : {
+                status: "eligible" as const,
+                reasons: ["No other prerequisites to evaluate"],
+              };
+
+        if (prerequisiteResult.status !== "eligible") {
+          return prerequisiteResult;
+        }
+
+        return {
+          status: "needs_review",
+          reasons: uniqueReasons(
+            corequisites.flatMap((corequisite) =>
+              evaluatePrerequisite(corequisite, transcript).reasons
+            )
+          ),
+        };
+      }
+
       return combineAnd(
         prerequisite.requirements.map((requirement) =>
           evaluatePrerequisite(requirement, transcript)
         )
       );
+    }
 
     case "OR":
       return combineOr(
@@ -392,5 +429,8 @@ export function checkEligibility(
   prerequisite: Prerequisite,
   transcript: TranscriptCourse[]
 ): EligibilityResult {
-  return evaluatePrerequisite(prerequisite, transcript);
+
+  const result = evaluatePrerequisite(prerequisite, transcript);
+
+  return result;
 }
