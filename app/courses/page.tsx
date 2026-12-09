@@ -10,6 +10,7 @@ import useCourses from "@/components/useCourses";
 import useEligibilityHistory from "@/components/useEligibilityHistory";
 import CourseEligibility from "@/components/CourseEligibility";
 import EligibilityIndicator from "@/components/EligibilityIndicator";
+import EligibilityExplanation from "@/components/EligibilityExplanation";
 import {
   evaluateCourseEligibility,
   type EligibilityResult,
@@ -564,6 +565,13 @@ function CourseRow({
           id={panelId}
           className="border-t border-[#e4ece7] bg-[#fbfdfb] px-5 py-4 sm:px-6"
         >
+          {eligibility && eligibility.status !== "unchecked" && eligibility.messages.length > 0 && (
+            <div className="mb-4 rounded-xl border border-[#dbe6df] bg-white px-4 py-3">
+              <p className="text-sm font-bold text-[#102e25]">Your eligibility</p>
+              <EligibilityIndicator result={eligibility} />
+              <EligibilityExplanation result={eligibility} />
+            </div>
+          )}
           <SectionTable sections={course.sections} />
 
           <Link

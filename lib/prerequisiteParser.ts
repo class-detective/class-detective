@@ -1176,11 +1176,14 @@ export function parsePrerequisites(
   }
 
   const corequisiteText = corequisiteMatch[1].trim();
+  const corequisiteLabel = /^\d{3}[A-Z]?$/i.test(corequisiteText)
+    ? `${course.subject.toUpperCase()} ${corequisiteText}`
+    : corequisiteText;
 
   const corequisite: Prerequisite = {
     type: "COREQUISITE",
     description: corequisiteText
-      ? `Must be taken in the same semester: ${course.subject.toUpperCase()} ${corequisiteText}`
+      ? `Must be taken in the same semester: ${corequisiteLabel}`
       : "A corequisite must be taken in the same semester",
   };
 
