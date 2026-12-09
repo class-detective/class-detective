@@ -8,6 +8,7 @@ import useCourses from "@/components/useCourses";
 import useEligibilityHistory from "@/components/useEligibilityHistory";
 import CourseEligibility from "@/components/CourseEligibility";
 import EligibilityIndicator from "@/components/EligibilityIndicator";
+import InstructorRatings from "@/components/InstructorRatings";
 import { evaluateCourseEligibility, type EligibilityResult } from "@/lib/eligibilityService";
 import { courseHref } from "@/lib/courseInfo";
 import {
@@ -436,6 +437,7 @@ export default function CoursesPage() {
                 <CourseRow
                   key={course.key}
                   course={course}
+                  campusCode={selectedCampus}
                   eligibility={eligibilityByCourse.get(course.key)}
                   open={openKey === course.key}
                   onToggle={() =>
@@ -455,11 +457,13 @@ export default function CoursesPage() {
 
 function CourseRow({
   course,
+  campusCode,
   open,
   onToggle,
   eligibility,
 }: {
   course: CourseGroup<Section>;
+  campusCode: string;
   open: boolean;
   onToggle: () => void;
   eligibility?: EligibilityResult;
@@ -523,7 +527,7 @@ function CourseRow({
           id={panelId}
           className="border-t border-[#e4ece7] bg-[#fbfdfb] px-5 py-4 sm:px-6"
         >
-          <SectionTable sections={course.sections} />
+          <SectionTable sections={course.sections} campusCode={campusCode} />
 
           <Link
             href={courseHref(course.subject, course.courseNumber)}
@@ -537,7 +541,7 @@ function CourseRow({
   );
 }
 
-function SectionTable({ sections }: { sections: Section[] }) {
+function SectionTable({ sections, campusCode }: { sections: Section[]; campusCode: string }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[560px] text-left text-sm">
@@ -556,7 +560,11 @@ function SectionTable({ sections }: { sections: Section[] }) {
             <tr key={section.crn || section.section}>
               <td className="py-2 pr-4 font-mono">{section.crn}</td>
               <td className="py-2 pr-4">{section.section}</td>
-              <td className="py-2 pr-4">{formatInstructors(section)}</td>
+              <td className="py-2 pr-4">
+                {section.instructors.length > 0
+                  ? <InstructorRatings names={section.instructors.map((person) => `${person.firstName} ${person.lastName}`.trim())} campusCode={campusCode} />
+                  : "TBA"}
+              </td>
               <td className="py-2 pr-4">{formatMeetings(section)}</td>
               <td className="py-2">
                 {section.seatsAvailable ?? "?"}
@@ -590,14 +598,6 @@ function StatusMessage({
       {children}
     </p>
   );
-}
-
-function formatInstructors(section: Section): string {
-  if (section.instructors.length === 0) return "TBA";
-
-  return section.instructors
-    .map((person) => `${person.firstName} ${person.lastName}`.trim())
-    .join(", ");
 }
 
 function formatMeetings(section: Section): string {
