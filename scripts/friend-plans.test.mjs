@@ -280,3 +280,11 @@ test("allows a failed network request to be retried without simulated sharing", 
   assert.deepEqual(await service.sharePlan(apiFriendId, "Spring 2027"), ["Spring 2027"]);
   assert.equal(calls, 2);
 });
+
+test("provisional shared courses preserve their reference term for course details", () => {
+  const result = adaptPlannerSemester({ ...spring, courses: [{ ...scheduled, status: "provisional", referenceTermCode: "202710", crn: null, section: null }] }, new Set(["202730"]));
+  assert.equal(result.courses[0].referenceTermCode, "202710");
+  assert.equal(result.courses[0].sectionId, null);
+  assert.deepEqual(result.courses[0].meetings, []);
+  assert.equal(adaptPlannerSemester(spring, new Set(["202730"])).courses[0].referenceTermCode, undefined);
+});

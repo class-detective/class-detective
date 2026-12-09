@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { plannedCourseHref } from "@/lib/courseInfo";
 import { buildComparison, sharedGaps, timeLabel, type Block, type Course, type Owner } from "./comparison";
 
 const scheduleColors = [
@@ -135,7 +136,7 @@ function positionBlocks(blocks: Block[], mode: Owner) {
   return positioned;
 }
 
-export default function ComparisonSchedule({ mine, friend, mode, friendName, colorIndices, onColorChange }: { mine: Course[]; friend: Course[]; mode: Owner; friendName: string; colorIndices: ScheduleColorIndices; onColorChange: (category: ScheduleColorCategory, index: number) => void }) {
+export default function ComparisonSchedule({ mine, friend, mode, friendName, colorIndices, onColorChange, termCode }: { termCode: string; mine: Course[]; friend: Course[]; mode: Owner; friendName: string; colorIndices: ScheduleColorIndices; onColorChange: (category: ScheduleColorCategory, index: number) => void }) {
   const { blocks, columns, firstHour, lastHour } = buildComparison(mine, friend, mode);
   const positioned = positionBlocks(blocks, mode);
   const gaps = mode === "both" ? sharedGaps(mine, friend) : [];
@@ -161,7 +162,7 @@ export default function ComparisonSchedule({ mine, friend, mode, friendName, col
               {duration >= 22 && <div className="p-1 text-[10px] leading-tight"><span className="block truncate font-bold">Shared downtime</span>{duration >= 36 && <span className="block truncate">{duration} min</span>}{duration >= 58 && <span className="block truncate">{timeLabel(gap.start)}–{timeLabel(gap.end)}</span>}</div>}
             </div>;
           })}
-          {positioned.filter(({ block }) => block.day === day).map(({ block: b, left, width, key }) => <a key={key} href={`/courses/${encodeURIComponent(b.course.code.trim().replace(/\s+/g, "-"))}`} target="_blank" rel="noopener noreferrer" title={`${b.course.code} · ${ownerLabel[b.owner]} · ${timeLabel(b.start)}–${timeLabel(b.end)} · View course details (opens in a new tab)`} aria-label={`${b.course.code}, ${ownerLabel[b.owner]}, ${day}, ${timeLabel(b.start)} to ${timeLabel(b.end)}. View course details (opens in a new tab)`} className={`absolute block cursor-pointer overflow-hidden rounded-md border p-1 text-[10px] leading-tight transition hover:brightness-95 focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#236a3c] ${scheduleColors[colorIndices[b.owner]].classes}`} style={{ top: (b.start - firstHour) * scale, height: (b.end - b.start) * scale, left: `calc(${left}% + 2px)`, width: `calc(${width}% - 4px)` }}><span className="block truncate text-[11px] font-extrabold">{b.course.code}</span>{b.end-b.start>=35 && <span className="block text-[10px] leading-[11px]">{timeRangeLabel(b.start, b.end)}</span>}</a>)}
+          {positioned.filter(({ block }) => block.day === day).map(({ block: b, left, width, key }) => <a key={key} href={plannedCourseHref(b.course.code, termCode)} target="_blank" rel="noopener noreferrer" title={`${b.course.code} · ${ownerLabel[b.owner]} · ${timeLabel(b.start)}–${timeLabel(b.end)} · View course details (opens in a new tab)`} aria-label={`${b.course.code}, ${ownerLabel[b.owner]}, ${day}, ${timeLabel(b.start)} to ${timeLabel(b.end)}. View course details (opens in a new tab)`} className={`absolute block cursor-pointer overflow-hidden rounded-md border p-1 text-[10px] leading-tight transition hover:brightness-95 focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#236a3c] ${scheduleColors[colorIndices[b.owner]].classes}`} style={{ top: (b.start - firstHour) * scale, height: (b.end - b.start) * scale, left: `calc(${left}% + 2px)`, width: `calc(${width}% - 4px)` }}><span className="block truncate text-[11px] font-extrabold">{b.course.code}</span>{b.end-b.start>=35 && <span className="block text-[10px] leading-[11px]">{timeRangeLabel(b.start, b.end)}</span>}</a>)}
         </div>)}
       </div></div>}
   </>;

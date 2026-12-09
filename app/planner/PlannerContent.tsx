@@ -15,7 +15,7 @@ import { assignCourseColors, getCourseColorIndex, isCourseColorIndex } from "./c
 
 import { getPlanValidationError, isSemesterPlanList, MAX_COURSES_PER_SEMESTER, MAX_SEMESTERS } from "./planValidation";
 import { useUnsavedChangesWarning } from "@/components/NavigationGuard";
-import { courseHref, normalizeCourseNumber, parseCourseKey } from "@/lib/courseInfo";
+import { plannedCourseHref, normalizeCourseNumber } from "@/lib/courseInfo";
 
 const terms: Term[] = ["Spring", "Summer", "Fall"];
 const maxAutomaticSaveRetries = 3;
@@ -87,9 +87,8 @@ function groupCourses(results: CourseResult[]) {
   }));
 }
 
-function CourseDetailsLink({ code }: { code: string }) {
-  const key = parseCourseKey(code.trim().replace(/\s+/g, "-"));
-  const href = key ? courseHref(key.subject, key.courseNumber) : `/courses/${encodeURIComponent(code.trim().replace(/\s+/g, "-"))}`;
+function CourseDetailsLink({ code, targetTerm, referenceTerm }: { code: string; targetTerm: string; referenceTerm?: string }) {
+  const href = plannedCourseHref(code, targetTerm, referenceTerm);
 
   return (
     <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`Course details for ${code} (opens in a new tab)`} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#b7cdbd] px-3 py-2 text-xs font-semibold text-[#102e25] transition hover:bg-[#eaf4ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#236a3c]">
@@ -395,7 +394,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
                         </span>
                       </button>
                       <div className="flex shrink-0 items-center gap-1">
-                        <CourseDetailsLink code={course.code} />
+                        <CourseDetailsLink code={course.code} targetTerm={course.termCode} referenceTerm={course.status === "provisional" ? course.referenceTermCode : undefined} />
                         {published && course.status === "scheduled" && <CourseColorPicker code={course.code} colorIndex={getCourseColorIndex(course)} onChange={(colorIndex) => onChangeColor(course.code, colorIndex)} />}
                       </div>
                     </div>
@@ -496,7 +495,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
               const sectionsId = `${key}-${encodeURIComponent(code)}-sections`;
               if (resultMode === "reference") return (
                 <article key={code} className="rounded-xl border border-[#dce9df] bg-white p-4">
-                  <div className="flex flex-wrap items-center gap-3">{heading}<CourseDetailsLink code={code} /></div>
+                  <div className="flex flex-wrap items-center gap-3">{heading}<CourseDetailsLink code={code} targetTerm={targetTerm} referenceTerm={sections[0].termCode} /></div>
                   <div className="mt-3 flex items-center justify-end gap-3 border-t border-[#e3ede6] pt-3">
                     {(!sameCredits || commonCredits === null) && <p className="mr-auto text-xs text-[#79663f]">Credits need confirmation.</p>}
                     <button type="button" disabled={planned || !sameCredits || commonCredits === null || atCourseLimit} onClick={() => selectProvisional(sections)} className={`${primaryButton} shrink-0 disabled:cursor-not-allowed disabled:opacity-40`}>{planned ? "Added" : "Add to plan"}</button>
@@ -507,7 +506,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
                 <article key={code} className="rounded-xl border border-[#dce9df] bg-white">
                   <div className="flex flex-wrap items-center gap-3 p-4">
                     {heading}
-                    <CourseDetailsLink code={code} />
+                    <CourseDetailsLink code={code} targetTerm={sections[0].termCode} />
                   </div>
                   {multipleSections && (
                     <button type="button" aria-expanded={expanded} aria-controls={sectionsId} aria-label={`${expanded ? "Hide" : "View"} ${sections.length} sections for ${code}`} onClick={() => setExpandedCourses((current) => current.includes(code) ? current.filter((item) => item !== code) : [...current, code])} className={`flex w-full items-center justify-between gap-3 border-t border-[#e3ede6] bg-[#f5faf5] px-4 py-3 text-left text-sm font-bold text-[#236a3c] transition hover:bg-[#eaf4ed] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#236a3c] ${expanded ? "" : "rounded-b-xl"}`}>

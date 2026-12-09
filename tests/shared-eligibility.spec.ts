@@ -55,6 +55,9 @@ test('friends see only the classes they are both eligible for, after both opt in
     const results = section.getByRole('list');
     await expect(section.getByText(/2 ICS classes in .* you can take together/)).toBeVisible();
     await expect(results.getByText('ICS 101', { exact: true })).toBeVisible();
+    const selectedTerm = await section.getByLabel('Term', { exact: true }).inputValue();
+    const resultLink = results.getByRole('link', { name: /ICS 101/ });
+    await expect(resultLink).toHaveAttribute('href', new RegExp(`^/courses/ICS-101\\?termCode=${selectedTerm}&campusCode=MAN&semester=`));
     await expect(results.getByRole('link', { name: /ICS 211/ })).toContainText('After current courses');
     for (const hidden of ['ICS 111', 'ICS 311', 'ICS 499']) await expect(results.getByText(hidden, { exact: true })).toHaveCount(0);
 

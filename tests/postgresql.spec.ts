@@ -188,7 +188,7 @@ test('PostgreSQL shares individual semester plans only with accepted friends and
     });
     expect(shareOneSemester.status()).toBe(200);
     await page.reload();
-    await expect(page.getByRole('link', { name: /Course details for SHARED 201/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Course details for SHARED 201/ })).toHaveAttribute('href', '/courses/SHARED-201?termCode=202730&campusCode=MAN&semester=Spring+2027');
     await expect(page.getByText('PRIVATE 202')).toHaveCount(0);
     const selectivelyShared = await page.request.get(plansUrl);
     expect(await selectivelyShared.json()).toMatchObject({

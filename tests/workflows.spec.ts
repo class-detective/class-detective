@@ -44,11 +44,11 @@ test.describe('signed-in workflows', () => {
     const semester = page.getByRole('region', { name: `Spring ${plannedYear}`, exact: true });
     const search = semester.getByPlaceholder('Search courses...');
     await search.fill('ICS 310');
-    await expect(semester.getByRole('link', { name: 'Course details for ICS 310 (opens in a new tab)', exact: true })).toHaveAttribute('href', '/courses/ICS-310');
+    await expect(semester.getByRole('link', { name: 'Course details for ICS 310 (opens in a new tab)', exact: true })).toHaveAttribute('href', `/courses/ICS-310?termCode=${plannedYear}30&campusCode=MAN&semester=Spring+${plannedYear}`);
 
     await search.fill('ICS 111L0');
     const labLink = semester.getByRole('link', { name: 'Course details for ICS 111L (opens in a new tab)', exact: true });
-    await expect(labLink).toHaveAttribute('href', '/courses/ICS-111L');
+    await expect(labLink).toHaveAttribute('href', `/courses/ICS-111L?termCode=${plannedYear}30&campusCode=MAN&semester=Spring+${plannedYear}`);
     await semester.getByRole('button', { name: 'Add ICS 111L, CRN 12347', exact: true }).click();
     await expect(semester.getByRole('button', { name: 'Show planned information for ICS 111L', exact: true })).toBeVisible();
     await expect(page.getByText('All changes saved', { exact: true })).toBeVisible();
@@ -62,7 +62,7 @@ test.describe('signed-in workflows', () => {
     expect(legacy.ok()).toBeTruthy();
     await page.reload();
     await expect(semester.getByRole('button', { name: 'Show planned information for ICS 111L', exact: true })).toBeVisible();
-    await expect(labLink).toHaveAttribute('href', '/courses/ICS-111L');
+    await expect(labLink).toHaveAttribute('href', `/courses/ICS-111L?termCode=${plannedYear}30&campusCode=MAN&semester=Spring+${plannedYear}`);
 
     const href = await labLink.getAttribute('href');
     await page.goto(href!);
@@ -72,6 +72,29 @@ test.describe('signed-in workflows', () => {
     await expect(page.getByRole('heading', { level: 1, name: /ICS 111L.*Fictional Computing Lab/ })).toBeVisible();
     await page.goto('/courses/ICS-310');
     await expect(page.getByRole('heading', { level: 1, name: /ICS 310.*Fictional Computing Course/ })).toBeVisible();
+  });
+
+  test('provisional planner links use the reference semester', async ({ page }) => {
+    await useCourseFixtures(page);
+    const referenceTerm = `${plannedYear}30`;
+    const targetYear = plannedYear + 1;
+    const targetTerm = `${targetYear}30`;
+    const semesters: SemesterPlan[] = [{ term: 'Spring', year: targetYear, courses: [{
+      status: 'provisional', termCode: targetTerm, referenceTermCode: referenceTerm,
+      code: 'ICS 311', name: 'Algorithms', credits: 3, crn: null, section: null, instructors: [], meetings: [],
+    }] }];
+    await page.route('**/api/planner', async (route) => {
+      await route.fulfill({ json: { semesters } });
+    });
+    await new PlannerPage(page).goto();
+    const semester = page.getByRole('region', { name: `Spring ${targetYear}`, exact: true });
+    const link = semester.getByRole('link', { name: 'Course details for ICS 311 (opens in a new tab)', exact: true });
+    await expect(link).toHaveAttribute('href', `/courses/ICS-311?termCode=${referenceTerm}&campusCode=MAN&semester=Spring+${plannedYear}&plannedTermCode=${targetTerm}`);
+    await semester.getByPlaceholder('Search courses...').fill('ICS 314');
+    await expect(semester.getByRole('link', { name: 'Course details for ICS 314 (opens in a new tab)', exact: true })).toHaveAttribute('href', `/courses/ICS-314?termCode=${referenceTerm}&campusCode=MAN&semester=Spring+${plannedYear}&plannedTermCode=${targetTerm}`);
+    await page.goto((await link.getAttribute('href'))!);
+    await expect(page.getByText(`Planned for Spring ${targetYear}. Showing Spring ${plannedYear} as a reference.`, { exact: false })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /ICS 311.*Algorithms/ })).toBeVisible();
   });
 
   test('planner stops automatic save retries and offers a manual retry', async ({ page }) => {

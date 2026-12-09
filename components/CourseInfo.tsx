@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import { use, useMemo } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import useCourses from "@/components/useCourses";
 import useEligibilityHistory, { type EligibilityHistoryState } from "@/components/useEligibilityHistory";
 import CourseEligibility from "@/components/CourseEligibility";
@@ -11,7 +11,7 @@ import EligibilityIndicator from "@/components/EligibilityIndicator";
 import EligibilityExplanation from "@/components/EligibilityExplanation";
 import CourseRequirements from "@/components/CourseRequirements";
 import { evaluateCourseEligibility } from "@/lib/eligibilityService";
-import { parseCourseKey, splitDescription } from "@/lib/courseInfo";
+import { courseHref, courseTermLabel, courseTermOptions, defaultCourseTerm, parseCourseKey, splitDescription } from "@/lib/courseInfo";
 import { formatCredits, groupSections } from "@/lib/courseSearch";
 
 type Section = ReturnType<typeof useCourses>["courses"][number];
@@ -23,14 +23,54 @@ export default function CourseInfo({
 }) {
   const { courseKey } = use(params);
   const searchParams = useSearchParams();
+  const router = useRouter();
   const wanted = parseCourseKey(courseKey);
+  const termCode = searchParams.get("termCode") || defaultCourseTerm;
+  const campusCode = searchParams.get("campusCode") || "MAN";
+  const semesterLabel = courseTermLabel(termCode);
+  const plannedTermCode = searchParams.get("plannedTermCode") || undefined;
+  const termOptions = courseTermOptions(termCode);
 
-  const termCode = searchParams.get("termCode") ?? "202730";
-  const campusCode = searchParams.get("campusCode") ?? "MAN";
-  const semesterLabel = searchParams.get("semester") ?? "Spring 2027";
+  return (
+    <main className="w-full flex-1 bg-[#f0f6f1] px-5 py-10 text-[#16362e] sm:px-8 lg:px-12 lg:py-14">
+      <div className="mx-auto w-full max-w-5xl">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <Link
+            href="/courses"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-[#278447] hover:underline"
+          >
+            <span aria-hidden="true">←</span> Back to search
+          </Link>
+          {wanted && (
+            <label className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[#3d5f53]">
+              View semester
+              <select
+                value={termCode}
+                onChange={(event) => router.push(courseHref(wanted.subject, wanted.courseNumber, { termCode: event.target.value, campusCode, plannedTermCode }))}
+                className="rounded-lg border border-[#cfddd4] bg-white px-3 py-2 text-sm text-[#102e25] focus:outline-2 focus:outline-[#278447]"
+              >
+                {!termOptions.includes(termCode) && <option value={termCode}>{semesterLabel}</option>}
+                {termOptions.map((code) => <option key={code} value={code}>{courseTermLabel(code)}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+        {wanted && plannedTermCode && plannedTermCode !== termCode && (
+          <p role="status" className="mt-5 rounded-xl border border-[#e5d8ae] bg-[#fff8e6] px-4 py-3 text-sm text-[#805500]">
+            Planned for {courseTermLabel(plannedTermCode)}. Showing {semesterLabel} as a reference. Prerequisites, credits and sections may differ in the planned semester.
+          </p>
+        )}
+        {wanted ? (
+          <CourseInfoContent key={`${courseKey}:${termCode}:${campusCode}`} courseKey={courseKey} subject={wanted.subject} termCode={termCode} campusCode={campusCode} semesterLabel={semesterLabel} />
+        ) : <StatusMessage tone="error">Course not found. Check the course code or return to Course Browse.</StatusMessage>}
+      </div>
+    </main>
+  );
+}
 
+function CourseInfoContent({ courseKey, subject, termCode, campusCode, semesterLabel }: { courseKey: string; subject: string; termCode: string; campusCode: string; semesterLabel: string }) {
   const { courses, loading, error } = useCourses(
-    wanted?.subject ?? "",
+    subject,
     termCode,
     campusCode
   );
@@ -51,46 +91,31 @@ export default function CourseInfo({
   }, [courses, courseKey]);
 
   return (
-    <main className="w-full flex-1 bg-[#f0f6f1] px-5 py-10 text-[#16362e] sm:px-8 lg:px-12 lg:py-14">
-      <div className="mx-auto w-full max-w-5xl">
-        <Link
-          href="/courses"
-          className="inline-flex items-center gap-2 text-sm font-semibold text-[#278447] hover:underline"
-        >
-          <span aria-hidden="true">←</span> Back to search
-        </Link>
+    <>
+      {loading && <StatusMessage>Loading course…</StatusMessage>}
 
-        {loading && <StatusMessage>Loading course…</StatusMessage>}
+      {!loading && error && (
+        <StatusMessage tone="error">
+          We couldn&apos;t load course information right now. Please try again in a moment.
+        </StatusMessage>
+      )}
 
-        {!loading && error && (
-          <StatusMessage tone="error">
-            We couldn&apos;t load course information right now. Please try again in a moment.
-          </StatusMessage>
-        )}
+      {!loading && !error && !course && (
+        <StatusMessage>
+          {parseCourseKey(courseKey)?.subject} {parseCourseKey(courseKey)?.courseNumber} is not listed for {semesterLabel} at campus {campusCode}. Choose another semester above or <Link href="/courses" className="font-semibold text-[#278447] hover:underline">browse all courses</Link>.
+        </StatusMessage>
+      )}
 
-        {!loading && !error && !course && (
-          <StatusMessage>
-            Course not found.{" "}
-            <Link
-              href="/courses"
-              className="font-semibold text-[#278447] hover:underline"
-            >
-              Browse all courses
-            </Link>
-          </StatusMessage>
-        )}
-
-        {!loading && !error && course && (
-          <CourseDetails
-            course={course}
-            historyState={historyState}
-            semesterLabel={semesterLabel}
-            termCode={termCode}
-            campusCode={campusCode}
-          />
-        )}
-      </div>
-    </main>
+      {!loading && !error && course && (
+        <CourseDetails
+          course={course}
+          historyState={historyState}
+          semesterLabel={semesterLabel}
+          termCode={termCode}
+          campusCode={campusCode}
+        />
+      )}
+    </>
   );
 }
 
@@ -169,6 +194,7 @@ function CourseDetails({
             <InfoRow label="Credits" value={formatCredits(course.credits)} />
             <InfoRow label="Department" value={course.subject} />
             <InfoRow label="Semester" value={semesterLabel} />
+            <InfoRow label="Campus" value={campusCode} />
             <InfoRow
               label="Sections"
               value={`${course.sections.length} ${
