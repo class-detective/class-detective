@@ -15,7 +15,7 @@ export interface CourseGroup<T extends SearchableSection> {
   courseNumber: string; // "314"
   title: string;
   credits: number | string | null;
-  seatsOpen: number;    // open seats across all sections
+  seatsOpen: number | null;
   sections: T[];
 }
 
@@ -45,7 +45,11 @@ export function groupSections<T extends SearchableSection>(
     }
 
     group.sections.push(section);
-    group.seatsOpen += Math.max(0, section.seatsAvailable ?? 0);
+    if (group.seatsOpen !== null) {
+      group.seatsOpen = section.seatsAvailable == null || !Number.isFinite(section.seatsAvailable)
+        ? null
+        : group.seatsOpen + Math.max(0, section.seatsAvailable);
+    }
     group.title ||= section.title;
   }
 
@@ -78,4 +82,8 @@ export function matchesSearch(
 export function formatCredits(credits: number | string | null): string {
   if (credits === null || credits === "") return "Credits vary";
   return `${credits} ${String(credits) === "1" ? "credit" : "credits"}`;
+}
+
+export function formatSeatsOpen(seats: number | null): string {
+  return seats === null ? "Seats unknown" : seats > 0 ? `${seats} seats open` : "Full";
 }

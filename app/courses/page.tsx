@@ -15,6 +15,7 @@ import {
 import { courseHref } from "@/lib/courseInfo";
 import {
   formatCredits,
+  formatSeatsOpen,
   groupSections,
   matchesSearch,
   type CourseGroup,
@@ -433,6 +434,12 @@ export default function CoursesPage() {
             </StatusMessage>
           )}
 
+          {!loading && !error && allCourses.some((course) => course.seatsOpen === null) && (
+            <p role="status" className="mb-4 rounded-xl border border-[#e5d8ae] bg-[#fff8e6] px-4 py-3 text-sm text-[#805500]">
+              Live seat availability is unavailable for some sections. Other course information is still available.
+            </p>
+          )}
+
           {!loading && !error && results.length === 0 && (
             <StatusMessage>
               {allCourses.length === 0
@@ -523,14 +530,14 @@ function CourseRow({
 
           <span
             className={`rounded-full px-3 py-1 font-semibold ${
-              course.seatsOpen > 0
+              course.seatsOpen === null
+                ? "bg-[#f2eee3] text-[#805500]"
+                : course.seatsOpen > 0
                 ? "bg-[#e3f6df] text-[#1f6b37]"
                 : "bg-[#f3e9e7] text-[#8a3b2e]"
             }`}
           >
-            {course.seatsOpen > 0
-              ? `${course.seatsOpen} seats open`
-              : "Full"}
+            {formatSeatsOpen(course.seatsOpen)}
           </span>
 
           <svg
@@ -586,7 +593,7 @@ function SectionTable({ sections }: { sections: Section[] }) {
               <td className="py-2 pr-4">{formatInstructors(section)}</td>
               <td className="py-2 pr-4">{formatMeetings(section)}</td>
               <td className="py-2">
-                {section.seatsAvailable ?? "?"}
+                {section.seatsAvailable ?? "Unknown"}
                 {section.maximumEnrollment !== null &&
                   ` / ${section.maximumEnrollment}`}
               </td>
