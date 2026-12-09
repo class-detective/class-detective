@@ -151,6 +151,12 @@ function CourseDetails({
         </p>
       </header>
 
+      {course.seatsOpen === null && (
+        <p role="status" className="mt-5 rounded-xl border border-[#e5d8ae] bg-[#fff8e6] px-4 py-3 text-sm text-[#805500]">
+          Live seat availability is unavailable for some sections. Other course information is still available.
+        </p>
+      )}
+
       <div className="mt-8 grid gap-5 md:grid-cols-2">
         <Card title="Course Information">
           <dl className="divide-y divide-[#e4ece7] text-sm sm:text-base">
@@ -165,7 +171,7 @@ function CourseDetails({
             />
             <InfoRow
               label="Seats open"
-              value={course.seatsOpen > 0 ? String(course.seatsOpen) : "Full"}
+              value={course.seatsOpen === null ? "Unknown" : course.seatsOpen > 0 ? String(course.seatsOpen) : "Full"}
             />
           </dl>
         </Card>
@@ -225,12 +231,12 @@ function CourseDetails({
                   <td className="px-4 py-3">{formatMeetings(section)}</td>
                   <td className="px-4 py-3">{formatLocation(section)}</td>
                   <td className="px-4 py-3">
-                    {section.seatsAvailable ?? "?"}
+                    {section.seatsAvailable ?? "Unknown"}
                     {section.maximumEnrollment !== null &&
                       ` / ${section.maximumEnrollment}`}
                   </td>
                   <td className="px-4 py-3">
-                    {section.waitlistCount ?? 0}
+                    {section.waitlistCount ?? "Unknown"}
                   </td>
                 </tr>
               ))}

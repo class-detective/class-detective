@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { normalizeCourseNumber } from "./courseInfo";
+import { fetchUhRecords, fetchSectionCounts, selectSections, getCrn as crnOf, getString as text, type ApiRecord } from "./uhCourseData";
 
 /** One course offered in a term, with the description its prerequisites are read from. */
 export type CatalogCourse = {
@@ -8,8 +9,6 @@ export type CatalogCourse = {
   title: string;
   description: string;
 };
-
-type ApiRecord = Record<string, unknown>;
 
 const TERM_CODE = /^\d{4}(?:10|30|40)$/;
 const SUBJECT_CODE = /^[A-Z]{2,5}$/;
@@ -23,22 +22,6 @@ export function isTermCode(value: string): boolean {
 export function isSubjectCode(value: string): boolean {
   return SUBJECT_CODE.test(value);
 }
-
-function records(data: unknown): ApiRecord[] {
-  if (Array.isArray(data)) return data.filter((item): item is ApiRecord => typeof item === "object" && item !== null);
-  return typeof data === "object" && data !== null ? [data as ApiRecord] : [];
-}
-
-function text(record: ApiRecord, ...keys: string[]): string {
-  for (const key of keys) {
-    const value = record[key];
-    if (typeof value === "string" && value.trim()) return value.trim();
-    if (typeof value === "number") return String(value);
-  }
-  return "";
-}
-
-const crnOf = (record: ApiRecord) => text(record, "crn", "ssbsectCrn", "ssbsectCrn1");
 
 /** Groups section records into one entry per course (sections of the same course share a description). */
 export function toCatalog(sections: ApiRecord[], courses: ApiRecord[], descriptions: ApiRecord[]): CatalogCourse[] {
@@ -63,21 +46,15 @@ export function toCatalog(sections: ApiRecord[], courses: ApiRecord[], descripti
   return [...catalog.values()];
 }
 
-async function fetchFromSis(termCode: string, subjectCode: string, campusCode: string): Promise<CatalogCourse[]> {
-  const headers = {
-    Accept: "*/*",
-    Referer: `https://www.sis.hawaii.edu:9350/crseavail/${termCode}/${campusCode}/${subjectCode}`,
-    "X-Recaptcha-Token": "undefined",
-  };
-  const [sections, courses, descriptions] = await Promise.all(["section-counts", "courses", "course-desc"].map(async (endpoint) => {
-    const url = new URL(`https://www.sis.hawaii.edu:9350/crseavail/api/${endpoint}`);
-    url.searchParams.set("termCode", termCode);
-    url.searchParams.set("subjectCode", subjectCode);
-    url.searchParams.set("campusCode", campusCode);
-    const response = await fetch(url, { headers, cache: "no-store" });
-    if (!response.ok) throw new Error(`${endpoint} failed with status ${response.status}`);
-    return records(await response.json());
-  }));
+export async function fetchFromSis(termCode: string, subjectCode: string, campusCode: string): Promise<CatalogCourse[]> {
+  const query = { termCode, subjectCode, campusCode };
+  const [counts, courses, descriptions] = await Promise.all([
+    fetchSectionCounts(query),
+    fetchUhRecords("courses", query),
+    fetchUhRecords("course-desc", query),
+  ]);
+  const base = counts?.length ? [] : await fetchUhRecords("base-section", query);
+  const { sections } = selectSections(counts, base, courses);
   return toCatalog(sections, courses, descriptions);
 }
 
