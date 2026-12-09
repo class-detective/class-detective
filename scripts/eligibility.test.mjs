@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const out = mkdtempSync(join(tmpdir(), "class-detective-eligibility-"));
 const base = resolve(dirname(fileURLToPath(import.meta.url)), "../lib");
 try {
-  execFileSync(process.execPath, [fileURLToPath(import.meta.resolve("typescript/bin/tsc")), "--strict", "--skipLibCheck", "--target", "ES2022", "--module", "commonjs", "--typeRoots", dirname(dirname(fileURLToPath(import.meta.resolve("@types/node/package.json")))), "--outDir", out, ...["eligibilityChecker.ts", "prerequisiteParser.ts", "eligibilityService.ts", "eligibilityHistory.ts"].map(file => join(base, file))], { stdio: "inherit" });
+  execFileSync(process.execPath, [fileURLToPath(import.meta.resolve("typescript/bin/tsc")), "--strict", "--skipLibCheck", "--target", "ES2022", "--module", "commonjs", "--typeRoots", dirname(dirname(fileURLToPath(import.meta.resolve("@types/node/package.json")))), "--outDir", out, ...["eligibilityChecker.ts", "prerequisiteParser.ts", "eligibilityService.ts", "eligibilityHistory.ts", "courseInfo.ts"].map(file => join(base, file))], { stdio: "inherit" });
   const generatedParser = join(base, "generatedPrerequisiteParser.js");
   if (existsSync(generatedParser)) copyFileSync(generatedParser, join(out, "generatedPrerequisiteParser.js"));
 } catch (error) {
@@ -20,6 +20,7 @@ after(() => rmSync(out, { recursive: true, force: true }));
 const load = async file => (await import(pathToFileURL(join(out, file)).href)).default;
 const { evaluateCourseEligibility, evaluatePlannedCourseEligibility, unavailableHistory } = await load("eligibilityService.js");
 const { getEligibilityHistory } = await load("eligibilityHistory.js");
+const { splitDescription } = await load("courseInfo.js");
 const record = (courseNumber, grade = "B", status = "completed", subject = "ICS") => ({ subject, courseNumber, grade, status });
 const history = (...courses) => ({ source: "account", courses });
 const evaluate = (description, academicHistory, courseNumber = "311") => evaluateCourseEligibility({ subject: "ICS", courseNumber, description }, academicHistory);
@@ -139,4 +140,27 @@ test("permitted concurrent enrollment differs from an ordinary in-progress prere
 
 test("unknown placement requirements do not silently become eligible", () => {
   assert.equal(evaluate("Pre: 211 and placement test.", history(record("211"))).status, "review_required");
+});
+
+
+test("corequisite explanations preserve explicit departments", () => {
+  const result = evaluate("Pre: ICS 211. Corequisite: PHYS 170L.", history(record("211")));
+  assert.equal(result.status, "review_required");
+  assert.ok(result.messages.some(message => message.includes("same semester: PHYS 170L")));
+  assert.ok(result.messages.every(message => !message.includes("ICS PHYS")));
+});
+
+test("standalone abbreviated corequisite explanations use the course department", () => {
+  const result = evaluateCourseEligibility({ subject: "BOT", courseNumber: "201L", description: "Corequisite: 201." }, history());
+  assert.equal(result.status, "review_required");
+  assert.ok(result.messages.some(message => message.includes("same semester: BOT 201")));
+});
+
+test("course summaries do not repeat labeled corequisites", () => {
+  assert.deepEqual(splitDescription("An introduction. Pre: ICS 211. Corequisite: PHYS 170L. Additional information."), {
+    summary: "An introduction. Additional information.", prerequisites: "ICS 211"
+  });
+  assert.deepEqual(splitDescription("Lab course. Corequisite: 201."), {
+    summary: "Lab course.", prerequisites: null
+  });
 });
