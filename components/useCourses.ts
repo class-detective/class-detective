@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { cachedAtFromHeaders } from "@/lib/courseSnapshot";
 import { normalizeCourseNumber } from "@/lib/courseInfo";
 
 interface Instructor {
@@ -52,6 +53,7 @@ export default function useCourses(
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [cachedAt, setCachedAt] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -59,6 +61,7 @@ export default function useCourses(
     async function getCourses() {
       setLoading(true);
       setError("");
+      setCachedAt(null);
 
       try {
         const params = new URLSearchParams({
@@ -94,9 +97,11 @@ export default function useCourses(
           )
         );
 
+        if (controller.signal.aborted) return;
         setCourses(courseList);
+        setCachedAt(cachedAtFromHeaders(response.headers));
       } catch (err) {
-        if (err instanceof Error && err.name === "AbortError") {
+        if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
           return;
         }
 
@@ -119,5 +124,5 @@ export default function useCourses(
     return () => controller.abort();
   }, [subjectCode, termCode, campusCode]);
 
-  return { courses, loading, error };
+  return { courses, loading, error, cachedAt };
 }

@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { use, useMemo } from "react";
 import { useSearchParams } from "next/navigation";
+import CachedCourseNotice from "@/components/CachedCourseNotice";
 import useCourses from "@/components/useCourses";
 import useEligibilityHistory, { type EligibilityHistoryState } from "@/components/useEligibilityHistory";
 import CourseEligibility from "@/components/CourseEligibility";
@@ -27,7 +28,7 @@ export default function CourseInfo({
   const campusCode = searchParams.get("campusCode") ?? "MAN";
   const semesterLabel = searchParams.get("semester") ?? "Spring 2027";
 
-  const { courses, loading, error } = useCourses(
+  const { courses, loading, error, cachedAt } = useCourses(
     wanted?.subject ?? "",
     termCode,
     campusCode
@@ -66,6 +67,8 @@ export default function CourseInfo({
           </StatusMessage>
         )}
 
+        {!loading && !error && cachedAt && <CachedCourseNotice cachedAt={cachedAt} className="mt-5" />}
+
         {!loading && !error && !course && (
           <StatusMessage>
             Course not found.{" "}
@@ -83,6 +86,7 @@ export default function CourseInfo({
             course={course}
             historyState={historyState}
             semesterLabel={semesterLabel}
+            cachedAt={cachedAt}
           />
         )}
       </div>
@@ -94,9 +98,11 @@ function CourseDetails({
   course,
   historyState,
   semesterLabel,
+  cachedAt,
 }: {
   historyState: EligibilityHistoryState;
   semesterLabel: string;
+  cachedAt: string | null;
   course: ReturnType<typeof groupSections<Section>>[number];
 }) {
   const description =
@@ -158,7 +164,7 @@ function CourseDetails({
         </p>
       </header>
 
-      {course.seatsOpen === null && (
+      {!cachedAt && course.seatsOpen === null && (
         <p role="status" className="mt-5 rounded-xl border border-[#e5d8ae] bg-[#fff8e6] px-4 py-3 text-sm text-[#805500]">
           Live seat availability is unavailable for some sections. Other course information is still available.
         </p>

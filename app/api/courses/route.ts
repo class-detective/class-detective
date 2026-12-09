@@ -1,7 +1,9 @@
 
 import { NextResponse } from "next/server";
 
-import { retrieveCourseSections } from "@/lib/retrieveCourseSections";
+import { getCachedCourseSections } from "@/lib/cachedCourseSections";
+import { isCourseQuery } from "@/lib/courseQuery";
+import { snapshotHeaders } from "@/lib/courseSnapshot";
 
 export async function GET(request: Request) {
   try {
@@ -11,8 +13,10 @@ export async function GET(request: Request) {
     const subjectCode = searchParams.get("subjectCode") || "ICS";
     const campusCode = searchParams.get("campusCode") || "MAN";
 
-    const courses = await retrieveCourseSections({ termCode, subjectCode, campusCode });
-    return NextResponse.json(courses);
+    const query = { termCode, subjectCode, campusCode };
+    if (!isCourseQuery(query)) return NextResponse.json({ error: "Invalid course query." }, { status: 400 });
+    const result = await getCachedCourseSections(query);
+    return NextResponse.json(result.data, { headers: snapshotHeaders(result) });
 
   } catch (error) {
     console.error("UH course retrieval error:", error);
