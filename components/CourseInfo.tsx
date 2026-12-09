@@ -85,6 +85,8 @@ export default function CourseInfo({
             course={course}
             historyState={historyState}
             semesterLabel={semesterLabel}
+            termCode={termCode}
+            campusCode={campusCode}
           />
         )}
       </div>
@@ -96,7 +98,11 @@ function CourseDetails({
   course,
   historyState,
   semesterLabel,
+  termCode,
+  campusCode,
 }: {
+  termCode: string;
+  campusCode: string;
   historyState: EligibilityHistoryState;
   semesterLabel: string;
   course: ReturnType<typeof groupSections<Section>>[number];
@@ -157,7 +163,7 @@ function CourseDetails({
         </p>
       )}
 
-      <div className="mt-8 grid gap-5 md:grid-cols-2">
+      <div className="mt-8 grid items-start gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Card title="Course Information">
           <dl className="divide-y divide-[#e4ece7] text-sm sm:text-base">
             <InfoRow label="Credits" value={formatCredits(course.credits)} />
@@ -177,9 +183,7 @@ function CourseDetails({
         </Card>
 
         <Card title="Prerequisites">
-          <CourseRequirements course={{ ...course, description }} />
-
-          <div className="mt-5 border-t border-[#e4ece7] pt-4">
+          <div className="mb-4 border-b border-[#e4ece7] pb-4">
             <h3 className="font-bold text-[#102e25]">Your eligibility</h3>
             {eligibility && (
               <div className="mt-2">
@@ -195,6 +199,11 @@ function CourseDetails({
             )}
             <CourseEligibility state={historyState} />
           </div>
+          <CourseRequirements
+            course={{ ...course, description }}
+            history={historyState.status === "signed_in" ? historyState.history : undefined}
+            navigation={{ termCode, campusCode, semesterLabel }}
+          />
         </Card>
       </div>
 
