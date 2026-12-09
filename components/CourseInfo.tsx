@@ -8,6 +8,8 @@ import useCourses from "@/components/useCourses";
 import useEligibilityHistory, { type EligibilityHistoryState } from "@/components/useEligibilityHistory";
 import CourseEligibility from "@/components/CourseEligibility";
 import EligibilityIndicator from "@/components/EligibilityIndicator";
+import EligibilityExplanation from "@/components/EligibilityExplanation";
+import CourseRequirements from "@/components/CourseRequirements";
 import { evaluateCourseEligibility } from "@/lib/eligibilityService";
 import { parseCourseKey, splitDescription } from "@/lib/courseInfo";
 import { formatCredits, groupSections } from "@/lib/courseSearch";
@@ -102,13 +104,7 @@ function CourseDetails({
   const description =
     course.sections.find((s) => s.description?.trim())?.description ?? "";
 
-  const { summary, prerequisites } = splitDescription(description);
-
-  const corequisiteMatch = description.match(
-    /\bco[- ]?requisites?\s*:\s*([\s\S]*?)(?=\.\s|\.?$)/i
-  );
-
-  const corequisites = corequisiteMatch?.[1].trim() ?? "";
+  const { summary } = splitDescription(description);
 
   const eligibility =
     historyState.status === "signed_in"
@@ -122,9 +118,6 @@ function CourseDetails({
     course.sections.flatMap((section) => section.attributes),
     (attribute) => attribute.code
   );
-
-  const hasPrerequisites = Boolean(prerequisites?.trim());
-  const hasCorequisites = Boolean(corequisites);
 
   return (
     <>
@@ -178,41 +171,24 @@ function CourseDetails({
         </Card>
 
         <Card title="Prerequisites">
-          {hasPrerequisites ? (
-            <p className="text-base leading-relaxed text-[#21443a]">
-              {prerequisites}
-            </p>
-          ) : !hasCorequisites ? (
-            <p className="text-base text-[#557166]">
-              No prerequisites are listed.
-            </p>
-          ) : null}
+          <CourseRequirements course={{ ...course, description }} />
 
-          {hasCorequisites && (
-            <div className={hasPrerequisites ? "mt-5 border-t border-[#e4ece7] pt-4" : ""}>
-              <h3 className="font-bold text-[#102e25]">
-                Corequisites
-              </h3>
-              <p className="mt-2 text-base leading-relaxed text-[#21443a]">
-                {course.subject} {corequisites}
-              </p>
-              <p className="mt-2 text-sm text-[#6b8479]">
-                Corequisites must be taken in the same semester.
-              </p>
-            </div>
-          )}
-
-          <p className="mt-4 text-sm text-[#6b8479]">
-            Course numbers without a department refer to {course.subject} courses.
-          </p>
-
-          {eligibility && (
-            <div className="mt-4">
-              <EligibilityIndicator result={eligibility} />
-            </div>
-          )}
-
-          <CourseEligibility state={historyState} />
+          <div className="mt-5 border-t border-[#e4ece7] pt-4">
+            <h3 className="font-bold text-[#102e25]">Your eligibility</h3>
+            {eligibility && (
+              <div className="mt-2">
+                <EligibilityIndicator result={eligibility} />
+                <EligibilityExplanation result={eligibility} />
+              </div>
+            )}
+            {historyState.status === "loading" && (
+              <p className="mt-2 text-sm text-[#557166]">Checking academic history…</p>
+            )}
+            {historyState.status === "signed_out" && (
+              <p className="mt-2 text-sm text-[#557166]">Log in and upload your academic history to check your eligibility.</p>
+            )}
+            <CourseEligibility state={historyState} />
+          </div>
         </Card>
       </div>
 

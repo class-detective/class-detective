@@ -31,17 +31,16 @@ export function splitDescription(description: string): {
   prerequisites: string | null;
 } {
   const text = description.replace(/\s+/g, " ").trim();
-  const match = text.match(/\b(?:Pre|Prerequisites?):\s*/i);
+  const corequisitePattern = /\bco[- ]?requisites?\s*:\s*[\s\S]*?(?:\.(?=\s|$)|$)/gi;
+  const withoutCorequisites = text.replace(corequisitePattern, " ").replace(/\s+/g, " ").trim();
+  const match = withoutCorequisites.match(/\b(?:Pre|Prerequisites?):\s*/i);
 
   if (!match || match.index === undefined) {
-    return { summary: text, prerequisites: null };
+    return { summary: withoutCorequisites, prerequisites: null };
   }
 
-  const before = text.slice(0, match.index).trim();
-  const afterLabel = text.slice(match.index + match[0].length);
-
-  // The prerequisite text runs to the end of its sentence. A period inside
-  // something like "ICS 211." followed by more text ends it.
+  const before = withoutCorequisites.slice(0, match.index).trim();
+  const afterLabel = withoutCorequisites.slice(match.index + match[0].length);
   const end = afterLabel.search(/\.(\s|$)/);
   const prerequisites = (end === -1 ? afterLabel : afterLabel.slice(0, end)).trim();
   const rest = end === -1 ? "" : afterLabel.slice(end + 1).trim();
