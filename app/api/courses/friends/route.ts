@@ -8,10 +8,10 @@ const headers = { "Cache-Control": "private, no-store" };
 
 export async function GET(request: Request) {
   await connection();
+  const params = new URL(request.url).searchParams;
   try {
     const session = await verifySessionToken(getSessionToken(request));
     if (!session) return NextResponse.json({ error: "Not signed in." }, { status: 401, headers });
-    const params = new URL(request.url).searchParams;
     const termCode = params.get("termCode") ?? "";
     const course = parseCourseKey(params.get("courseKey") ?? "");
     const mode = params.get("mode") ?? "plans";
