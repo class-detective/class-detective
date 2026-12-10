@@ -1,4 +1,4 @@
-import { getCourseCatalog } from "./courseCatalog";
+import { getCourseCatalog } from "./cachedCourseCatalog";
 import { getAcceptedFriendship } from "./friendPlans";
 import { getPrismaClient } from "./prisma";
 import { findSharedEligibleCourses, type SharedEligibleCourse } from "./sharedEligibility";
@@ -10,7 +10,7 @@ export type EligibilitySharing = { sharing: boolean; friendSharing: boolean };
 export type SharedEligibility =
   | ({ status: "not_sharing" } & EligibilitySharing)
   | ({ status: "missing_transcript"; missing: "you" | "friend" | "both" } & EligibilitySharing)
-  | ({ status: "ready"; courses: SharedEligibleCourse[] } & EligibilitySharing);
+  | ({ status: "ready"; courses: SharedEligibleCourse[]; cachedAt?: string } & EligibilitySharing);
 
 async function sharingFor(friendshipId: string, viewerId: string, friendId: string): Promise<EligibilitySharing> {
   const shares = await getPrismaClient().friendEligibilityShare.findMany({
@@ -63,5 +63,5 @@ export async function getSharedEligibility(viewerId: string, friendId: string, t
   }
 
   const catalog = await getCourseCatalog(termCode, subjectCode);
-  return { status: "ready", courses: findSharedEligibleCourses(catalog, mine.transcript.courses, theirs.transcript.courses), ...sharing };
+  return { status: "ready", courses: findSharedEligibleCourses(catalog.courses, mine.transcript.courses, theirs.transcript.courses), ...(catalog.cachedAt ? { cachedAt: catalog.cachedAt } : {}), ...sharing };
 }

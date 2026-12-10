@@ -4,6 +4,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import CachedCourseNotice from "@/components/CachedCourseNotice";
+import { cachedAtFromHeaders } from "@/lib/courseSnapshot";
 import useCourses from "@/components/useCourses";
 import useEligibilityHistory from "@/components/useEligibilityHistory";
 import CourseEligibility from "@/components/CourseEligibility";
@@ -84,7 +86,9 @@ export default function CoursesPage() {
   const [subjectsLoading, setSubjectsLoading] = useState(true);
   const [subjectsError, setSubjectsError] = useState(false);
 
-  const { courses, loading, error } = useCourses(
+  const [subjectsCachedAt, setSubjectsCachedAt] = useState<string | null>(null);
+
+  const { courses, loading, error, cachedAt } = useCourses(
     selectedSubject,
     selectedTermCode,
     selectedCampus
@@ -99,6 +103,7 @@ export default function CoursesPage() {
     async function fetchSubjects() {
       setSubjectsLoading(true);
       setSubjectsError(false);
+      setSubjectsCachedAt(null);
 
       try {
         const params = new URLSearchParams({
@@ -128,12 +133,11 @@ export default function CoursesPage() {
 
         const subjects = data as string[];
 
+        if (controller.signal.aborted) return;
         setSubjectCodes(subjects);
+        setSubjectsCachedAt(cachedAtFromHeaders(response.headers));
       } catch (error) {
-        if (
-          error instanceof Error &&
-          error.name === "AbortError"
-        ) {
+        if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
           return;
         }
 
@@ -426,6 +430,8 @@ export default function CoursesPage() {
         </div>
 
         <section aria-label="Search results" className="mt-6">
+          {!subjectsLoading && subjectsCachedAt && <CachedCourseNotice cachedAt={subjectsCachedAt} subjectList className="mb-4" />}
+
           {loading && <StatusMessage>Loading courses…</StatusMessage>}
 
           {!loading && error && (
@@ -435,7 +441,8 @@ export default function CoursesPage() {
             </StatusMessage>
           )}
 
-          {!loading && !error && allCourses.some((course) => course.seatsOpen === null) && (
+          {!loading && !error && cachedAt && <CachedCourseNotice cachedAt={cachedAt} className="mb-4" />}
+          {!loading && !error && !cachedAt && allCourses.some((course) => course.seatsOpen === null) && (
             <p role="status" className="mb-4 rounded-xl border border-[#e5d8ae] bg-[#fff8e6] px-4 py-3 text-sm text-[#805500]">
               Live seat availability is unavailable for some sections. Other course information is still available.
             </p>

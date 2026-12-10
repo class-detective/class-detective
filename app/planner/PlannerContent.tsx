@@ -5,6 +5,7 @@ import type { FormEvent } from "react";
 import type { PlannedCourse, SemesterPlan, Term } from "./types";
 import { conflicts, fetchCourses, hasUnknownMeetings, isAsynchronous, schedule, termCode, fallbackPublication, fetchPublishedTerms, latestReferenceTerm, courseCanBeSelected, upsertCourse, normalizePlannedCourseCodes } from "./courseData";
 import type { CourseResult, PublicationInfo } from "./courseData";
+import CachedCourseNotice from "@/components/CachedCourseNotice";
 import WeeklySchedule from "./WeeklySchedule";
 import CourseColorPicker from "./CourseColorPicker";
 import EligibilityIndicator from "./EligibilityIndicator";
@@ -192,6 +193,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
   const searchVersion = useRef(0);
   const [results, setResults] = useState<CourseResult[]>([]);
   const [searched, setSearched] = useState(false);
+  const [cachedAt, setCachedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [expandedCourses, setExpandedCourses] = useState<string[]>([]);
   const [expandedPlannedCode, setExpandedPlannedCode] = useState<string | null>(null);
@@ -246,7 +248,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
       const statuses: Record<string, "available" | "missing" | "unverified"> = {};
       for (const code of codes) {
         const response = responses[subjects.indexOf(code.split(" ")[0])];
-        statuses[code] = response.status === "fulfilled" ? response.value.some((course) => course.code === code) ? "available" : "missing" : "unverified";
+        statuses[code] = response.status === "fulfilled" && !response.value.cachedAt ? response.value.courses.some((course) => course.code === code) ? "available" : "missing" : "unverified";
       }
       setCourseAvailability(statuses);
     });
@@ -259,6 +261,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
     searchVersion.current += 1;
     setSearchInput({ value, expand });
     setResults([]);
+    setCachedAt(null);
     setExpandedCourses([]);
     setSearched(false);
     setError("");
@@ -281,7 +284,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
       const mode = published ? "published" : "reference";
       const sourceTerm = published ? targetTerm : referenceTerm;
       try {
-        const courses = await fetchCourses(sourceTerm, subject);
+        const { courses, cachedAt } = await fetchCourses(sourceTerm, subject);
         if (!isCurrent()) return;
         const matching = courses.filter((course) => {
           if (!course.code.startsWith(`${subject} `)) return false;
@@ -291,10 +294,11 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
         });
         setResultMode(mode);
         setResults(matching);
+        setCachedAt(cachedAt);
         setSearched(true);
         if (searchInput.expand && number && mode === "published") {
           const code = `${subject} ${number}`;
-          setCourseAvailability((current) => ({ ...current, [code]: matching.length ? "available" : "missing" }));
+          setCourseAvailability((current) => ({ ...current, [code]: cachedAt ? "unverified" : matching.length ? "available" : "missing" }));
           if (matching.length) setExpandedCourses([code]);
         }
       } catch (error) {
@@ -437,6 +441,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
           {(checking || loading) && <p role="status" className="mt-2 text-sm text-[#516f62]">{checking ? "Checking schedule..." : "Searching..."}</p>}
           {!checking && !loading && searchInput.value.trim().length >= 2 && !parseSearch(searchInput.value) && <p className="mt-2 text-xs text-[#516f62]">Enter a subject or course code, such as ICS or ICS 314.</p>}
           {error && <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-[#a33d3d]"><p role="alert">{error}</p><button type="button" onClick={() => updateSearch(searchInput.value, searchInput.expand)} className="font-semibold underline underline-offset-2">Retry</button></div>}
+          {searched && !loading && !error && cachedAt && <CachedCourseNotice cachedAt={cachedAt} className="mt-3" />}
           {searched && results.length === 0 && <p role="status" className="mt-3 text-sm text-[#516f62]">{resultMode === "reference" ? "No matching courses found in the reference schedule." : "No matching sections returned for this published semester."}</p>}
         </div>
         {results.length > 0 && (

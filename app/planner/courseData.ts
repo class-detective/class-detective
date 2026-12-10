@@ -1,4 +1,5 @@
 import type { Meeting, PlannedCourse, ScheduledCourse, SemesterPlan } from "./types";
+import { cachedAtFromHeaders } from "../../lib/courseSnapshot";
 import { normalizeCourseNumber } from "../../lib/courseInfo";
 
 type RecordData = Record<string, unknown>;
@@ -7,10 +8,11 @@ type CourseResult = Omit<ScheduledCourse, "credits"> & { credits: number | null 
 
 const cacheDuration = 5 * 60 * 1000;
 const cacheLimit = 30;
-const courseCache = new Map<string, { courses: CourseResult[]; expiresAt: number }>();
-const pendingRequests = new Map<string, Promise<CourseResult[]>>();
+export type CourseSearchResult = { courses: CourseResult[]; cachedAt: string | null };
+const courseCache = new Map<string, { result: CourseSearchResult; expiresAt: number }>();
+const pendingRequests = new Map<string, Promise<CourseSearchResult>>();
 
-export async function fetchCourses(term: string, subject: string, force = false): Promise<CourseResult[]> {
+export async function fetchCourses(term: string, subject: string, force = false): Promise<CourseSearchResult> {
   const normalizedSubject = subject.trim().toUpperCase();
   const key = `${term}:${normalizedSubject}`;
   const now = Date.now();
@@ -21,7 +23,7 @@ export async function fetchCourses(term: string, subject: string, force = false)
   if (cached && !force) {
     courseCache.delete(key);
     courseCache.set(key, cached);
-    return cached.courses;
+    return cached.result;
   }
   const pending = pendingRequests.get(key);
   if (pending) return pending;
@@ -31,14 +33,15 @@ export async function fetchCourses(term: string, subject: string, force = false)
     const response = await fetch(`/api/courses?${params}`, { cache: "no-store", signal: AbortSignal.timeout(20000) });
     if (!response.ok) throw new Error("Unable to retrieve course data. Try again later.");
     const courses = readResults(await response.json(), term);
-    if (courses.length > 0) {
-      courseCache.set(key, { courses, expiresAt: Date.now() + cacheDuration });
+    const result = { courses, cachedAt: cachedAtFromHeaders(response.headers) };
+    if (courses.length > 0 && !result.cachedAt) {
+      courseCache.set(key, { result, expiresAt: Date.now() + cacheDuration });
       if (courseCache.size > cacheLimit) {
         const oldestKey = courseCache.keys().next().value;
         if (oldestKey !== undefined) courseCache.delete(oldestKey);
       }
     }
-    return courses;
+    return result;
   })();
 
   pendingRequests.set(key, request);

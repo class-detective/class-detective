@@ -109,3 +109,10 @@ model FriendEligibilityShare {
   @@unique([friendshipId, ownerId])
   @@index([ownerId])
 }
+
+model CourseDataSnapshot {
+  key       String   @id @db.VarChar(80)
+  data      Json
+  fetchedAt DateTime @db.Timestamptz(3)
+  complete  Boolean
+}
