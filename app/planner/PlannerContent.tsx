@@ -11,6 +11,7 @@ import CourseColorPicker from "./CourseColorPicker";
 import EligibilityIndicator from "./EligibilityIndicator";
 import useEligibilityHistory from "@/components/useEligibilityHistory";
 import CourseEligibility from "@/components/CourseEligibility";
+import InstructorRatings from "@/components/InstructorRatings";
 import { evaluatePlannedCourseEligibility, unavailableHistory, type EligibilityHistory } from "@/lib/eligibilityService";
 import { assignCourseColors, getCourseColorIndex, isCourseColorIndex } from "./courseColors";
 
@@ -409,7 +410,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
                           <p className="text-xs font-semibold text-[#516f62]">{formatCredits(course.credits)} {course.status === "provisional" ? "estimated credits" : course.credits === 1 ? "credit" : "credits"}</p>
                           {course.status === "scheduled" ? (
                             <>
-                              <p className="mt-2 text-sm font-bold">{course.instructors.length > 0 ? course.instructors.join(", ") : "Instructor not listed"}</p>
+                              <p className="mt-2 text-sm font-bold">{course.instructors.length > 0 ? <InstructorRatings names={course.instructors} campusCode="MAN" /> : "Instructor not listed"}</p>
                               <MeetingDetails course={course} />
                               <p className="mt-2 text-xs text-[#516f62]">CRN {course.crn}{course.section && ` · Section ${course.section}`}</p>
                             </>
@@ -469,7 +470,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
                       <div key={course.crn} className="rounded-lg border border-[#e3ede6] bg-[#f9fcf9] p-3">
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <p className="text-base font-bold leading-snug">{course.instructors.length > 0 ? course.instructors.join(", ") : "Instructor not listed"}</p>
+                            <p className="text-base font-bold leading-snug">{course.instructors.length > 0 ? <InstructorRatings names={course.instructors} campusCode="MAN" /> : "Instructor not listed"}</p>
                             <MeetingDetails course={course} showWarning={false} />
                             <p className="mt-2 text-xs text-[#516f62]">{course.section ? `Section ${course.section} · ` : ""}CRN {course.crn}{!sameCredits && ` · ${course.credits === null ? "Credits unavailable" : `${formatCredits(course.credits)} cr.`}`}</p>
                           </div>
