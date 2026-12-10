@@ -5,11 +5,13 @@ import type { FormEvent } from "react";
 import type { PlannedCourse, SemesterPlan, Term } from "./types";
 import { conflicts, fetchCourses, hasUnknownMeetings, isAsynchronous, schedule, termCode, fallbackPublication, fetchPublishedTerms, latestReferenceTerm, courseCanBeSelected, upsertCourse, normalizePlannedCourseCodes } from "./courseData";
 import type { CourseResult, PublicationInfo } from "./courseData";
+import CachedCourseNotice from "@/components/CachedCourseNotice";
 import WeeklySchedule from "./WeeklySchedule";
 import CourseColorPicker from "./CourseColorPicker";
 import EligibilityIndicator from "./EligibilityIndicator";
 import useEligibilityHistory from "@/components/useEligibilityHistory";
 import CourseEligibility from "@/components/CourseEligibility";
+import InstructorRatings from "@/components/InstructorRatings";
 import { evaluatePlannedCourseEligibility, unavailableHistory, type EligibilityHistory } from "@/lib/eligibilityService";
 import { assignCourseColors, getCourseColorIndex, isCourseColorIndex } from "./courseColors";
 
@@ -192,6 +194,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
   const searchVersion = useRef(0);
   const [results, setResults] = useState<CourseResult[]>([]);
   const [searched, setSearched] = useState(false);
+  const [cachedAt, setCachedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [expandedCourses, setExpandedCourses] = useState<string[]>([]);
   const [expandedPlannedCode, setExpandedPlannedCode] = useState<string | null>(null);
@@ -246,7 +249,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
       const statuses: Record<string, "available" | "missing" | "unverified"> = {};
       for (const code of codes) {
         const response = responses[subjects.indexOf(code.split(" ")[0])];
-        statuses[code] = response.status === "fulfilled" ? response.value.some((course) => course.code === code) ? "available" : "missing" : "unverified";
+        statuses[code] = response.status === "fulfilled" && !response.value.cachedAt ? response.value.courses.some((course) => course.code === code) ? "available" : "missing" : "unverified";
       }
       setCourseAvailability(statuses);
     });
@@ -259,6 +262,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
     searchVersion.current += 1;
     setSearchInput({ value, expand });
     setResults([]);
+    setCachedAt(null);
     setExpandedCourses([]);
     setSearched(false);
     setError("");
@@ -281,7 +285,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
       const mode = published ? "published" : "reference";
       const sourceTerm = published ? targetTerm : referenceTerm;
       try {
-        const courses = await fetchCourses(sourceTerm, subject);
+        const { courses, cachedAt } = await fetchCourses(sourceTerm, subject);
         if (!isCurrent()) return;
         const matching = courses.filter((course) => {
           if (!course.code.startsWith(`${subject} `)) return false;
@@ -291,10 +295,11 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
         });
         setResultMode(mode);
         setResults(matching);
+        setCachedAt(cachedAt);
         setSearched(true);
         if (searchInput.expand && number && mode === "published") {
           const code = `${subject} ${number}`;
-          setCourseAvailability((current) => ({ ...current, [code]: matching.length ? "available" : "missing" }));
+          setCourseAvailability((current) => ({ ...current, [code]: cachedAt ? "unverified" : matching.length ? "available" : "missing" }));
           if (matching.length) setExpandedCourses([code]);
         }
       } catch (error) {
@@ -405,7 +410,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
                           <p className="text-xs font-semibold text-[#516f62]">{formatCredits(course.credits)} {course.status === "provisional" ? "estimated credits" : course.credits === 1 ? "credit" : "credits"}</p>
                           {course.status === "scheduled" ? (
                             <>
-                              <p className="mt-2 text-sm font-bold">{course.instructors.length > 0 ? course.instructors.join(", ") : "Instructor not listed"}</p>
+                              <p className="mt-2 text-sm font-bold">{course.instructors.length > 0 ? <InstructorRatings names={course.instructors} campusCode="MAN" /> : "Instructor not listed"}</p>
                               <MeetingDetails course={course} />
                               <p className="mt-2 text-xs text-[#516f62]">CRN {course.crn}{course.section && ` · Section ${course.section}`}</p>
                             </>
@@ -437,6 +442,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
           {(checking || loading) && <p role="status" className="mt-2 text-sm text-[#516f62]">{checking ? "Checking schedule..." : "Searching..."}</p>}
           {!checking && !loading && searchInput.value.trim().length >= 2 && !parseSearch(searchInput.value) && <p className="mt-2 text-xs text-[#516f62]">Enter a subject or course code, such as ICS or ICS 314.</p>}
           {error && <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-[#a33d3d]"><p role="alert">{error}</p><button type="button" onClick={() => updateSearch(searchInput.value, searchInput.expand)} className="font-semibold underline underline-offset-2">Retry</button></div>}
+          {searched && !loading && !error && cachedAt && <CachedCourseNotice cachedAt={cachedAt} className="mt-3" />}
           {searched && results.length === 0 && <p role="status" className="mt-3 text-sm text-[#516f62]">{resultMode === "reference" ? "No matching courses found in the reference schedule." : "No matching sections returned for this published semester."}</p>}
         </div>
         {results.length > 0 && (
@@ -464,7 +470,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
                       <div key={course.crn} className="rounded-lg border border-[#e3ede6] bg-[#f9fcf9] p-3">
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <p className="text-base font-bold leading-snug">{course.instructors.length > 0 ? course.instructors.join(", ") : "Instructor not listed"}</p>
+                            <p className="text-base font-bold leading-snug">{course.instructors.length > 0 ? <InstructorRatings names={course.instructors} campusCode="MAN" /> : "Instructor not listed"}</p>
                             <MeetingDetails course={course} showWarning={false} />
                             <p className="mt-2 text-xs text-[#516f62]">{course.section ? `Section ${course.section} · ` : ""}CRN {course.crn}{!sameCredits && ` · ${course.credits === null ? "Credits unavailable" : `${formatCredits(course.credits)} cr.`}`}</p>
                           </div>

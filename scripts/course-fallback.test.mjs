@@ -10,7 +10,7 @@ const out = mkdtempSync(join(tmpdir(), "class-detective-course-fallback-"));
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 after(() => rmSync(out, { recursive: true, force: true }));
 execFileSync(process.execPath, [fileURLToPath(import.meta.resolve("typescript/bin/tsc")), "--strict", "--skipLibCheck", "--target", "ES2022", "--module", "commonjs", "--typeRoots", dirname(dirname(fileURLToPath(import.meta.resolve("@types/node/package.json")))), "--rootDir", root, "--outDir", out, ...["lib/retrieveCourseSections.ts", "lib/courseCatalog.ts", "lib/courseSearch.ts", "app/planner/courseData.ts"].map((file) => join(root, file))], { stdio: "inherit" });
-const { retrieveCourseSections } = (await import(pathToFileURL(join(out, "lib/retrieveCourseSections.js")).href)).default;
+const { retrieveCourseSections, retrieveCourseSectionSnapshot } = (await import(pathToFileURL(join(out, "lib/retrieveCourseSections.js")).href)).default;
 const { fetchFromSis } = (await import(pathToFileURL(join(out, "lib/courseCatalog.js")).href)).default;
 const { groupSections, formatSeatsOpen } = (await import(pathToFileURL(join(out, "lib/courseSearch.js")).href)).default;
 const { readResults } = (await import(pathToFileURL(join(out, "app/planner/courseData.js")).href)).default;
@@ -121,4 +121,22 @@ test("fallback credit data preserves fixed and variable credit values without in
   assert.equal(catalogCredits({ creditHrLow: 0 }), 0);
   assert.equal(catalogCredits({ creditHrLow: "" }), null);
   assert.equal(catalogCredits({}), null);
+});
+
+
+test("snapshot quality distinguishes complete, enrollment-only partial and missing catalog records", async (t) => {
+  mockUh(t);
+  const complete = await retrieveCourseSectionSnapshot(query);
+  assert.equal(complete.complete, true);
+  assert.equal(complete.cacheable, true);
+  t.mock.restoreAll();
+  mockUh(t, { "section-counts": 400 });
+  const partial = await retrieveCourseSectionSnapshot(query);
+  assert.equal(partial.complete, false);
+  assert.equal(partial.cacheable, true);
+  t.mock.restoreAll();
+  mockUh(t, { "course-desc": [] });
+  const incomplete = await retrieveCourseSectionSnapshot(query);
+  assert.equal(incomplete.complete, false);
+  assert.equal(incomplete.cacheable, false);
 });

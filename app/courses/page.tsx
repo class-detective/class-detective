@@ -3,10 +3,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import CachedCourseNotice from "@/components/CachedCourseNotice";
+import { cachedAtFromHeaders } from "@/lib/courseSnapshot";
 import useCourses from "@/components/useCourses";
 import useEligibilityHistory from "@/components/useEligibilityHistory";
 import CourseEligibility from "@/components/CourseEligibility";
 import EligibilityIndicator from "@/components/EligibilityIndicator";
+import InstructorRatings from "@/components/InstructorRatings";
 import EligibilityExplanation from "@/components/EligibilityExplanation";
 import {
   evaluateCourseEligibility,
@@ -83,7 +86,9 @@ export default function CoursesPage() {
   const [subjectsLoading, setSubjectsLoading] = useState(true);
   const [subjectsError, setSubjectsError] = useState(false);
 
-  const { courses, loading, error } = useCourses(
+  const [subjectsCachedAt, setSubjectsCachedAt] = useState<string | null>(null);
+
+  const { courses, loading, error, cachedAt } = useCourses(
     selectedSubject,
     selectedTermCode,
     selectedCampus
@@ -108,6 +113,7 @@ export default function CoursesPage() {
     async function fetchSubjects() {
       setSubjectsLoading(true);
       setSubjectsError(false);
+      setSubjectsCachedAt(null);
 
       try {
         const params = new URLSearchParams({
@@ -136,12 +142,12 @@ export default function CoursesPage() {
         }
 
         const subjects = data as string[];
+
+        if (controller.signal.aborted) return;
         setSubjectCodes(subjects);
+        setSubjectsCachedAt(cachedAtFromHeaders(response.headers));
       } catch (error) {
-        if (
-          error instanceof Error &&
-          error.name === "AbortError"
-        ) {
+        if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
           return;
         }
 
@@ -221,14 +227,6 @@ export default function CoursesPage() {
 
     const history = historyState.history;
 
-    if (process.env.NODE_ENV === "development") {
-      allCourses.filter(
-        (course) =>
-          course.subject === "MATH" &&
-          course.courseNumber === "252A"
-      );
-    }
-
     return new Map(
       allCourses.map((course) => [
         course.key,
@@ -279,52 +277,23 @@ export default function CoursesPage() {
         }
 
         return course.sections.some((section) => {
-          if (
-            selectedInstructor &&
-            !section.instructors.some(
+          const instructorMatches =
+            !selectedInstructor ||
+            section.instructors.some(
               (person) =>
                 `${person.firstName} ${person.lastName}`.trim() ===
                 selectedInstructor
-            )
-          ) {
-            return false;
-          }
-
-          const hasMeetingFilter =
-            selectedDays.length > 0 ||
-            meetingStartTime !== "" ||
-            meetingEndTime !== "";
-
-          if (!hasMeetingFilter) return true;
-
-          return section.meetings.some((meeting) => {
-            const daysMatch = selectedDays.every((day) =>
-              meetingHasDay(meeting.days, day)
             );
 
-            const start = parseMeetingTime(meeting.startTime);
-            const end = parseMeetingTime(meeting.endTime);
-
-            const requestedStart = meetingStartTime
-              ? parseMeetingTime(meetingStartTime)
-              : 0;
-
-            const requestedEnd = meetingEndTime
-              ? parseMeetingTime(meetingEndTime)
-              : 1439;
-
-            const timesMatch =
-              !meetingStartTime && !meetingEndTime
-                ? true
-                : start !== null &&
-                  end !== null &&
-                  requestedStart !== null &&
-                  requestedEnd !== null &&
-                  start <= requestedEnd &&
-                  end >= requestedStart;
-
-            return daysMatch && timesMatch;
-          });
+          return (
+            instructorMatches &&
+            sectionMatchesMeetingFilters(
+              section,
+              selectedDays,
+              meetingStartTime,
+              meetingEndTime
+            )
+          );
         });
       }),
     [
@@ -900,8 +869,24 @@ export default function CoursesPage() {
             </StatusMessage>
           )}
 
+          {!subjectsLoading && subjectsCachedAt && (
+            <CachedCourseNotice
+              cachedAt={subjectsCachedAt}
+              subjectList
+              className="mb-4"
+            />
+          )}
+
+          {!loading && !error && cachedAt && (
+            <CachedCourseNotice
+              cachedAt={cachedAt}
+              className="mb-4"
+            />
+          )}
+
           {!loading &&
             !error &&
+            !cachedAt &&
             allCourses.some((course) => course.seatsOpen === null) && (
               <p
                 role="status"
@@ -1044,7 +1029,10 @@ function CourseRow({
               </div>
             )}
 
-          <SectionTable sections={course.sections} />
+          <SectionTable
+            sections={course.sections}
+            campusCode={campusCode}
+          />
 
           <Link
             href={detailsHref}
@@ -1058,7 +1046,13 @@ function CourseRow({
   );
 }
 
-function SectionTable({ sections }: { sections: Section[] }) {
+function SectionTable({
+  sections,
+  campusCode,
+}: {
+  sections: Section[];
+  campusCode: string;
+}) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[560px] text-left text-sm">
@@ -1078,7 +1072,17 @@ function SectionTable({ sections }: { sections: Section[] }) {
               <td className="py-2 pr-4 font-mono">{section.crn}</td>
               <td className="py-2 pr-4">{section.section}</td>
               <td className="py-2 pr-4">
-                {formatInstructors(section)}
+                {section.instructors.length > 0 ? (
+                  <InstructorRatings
+                    names={section.instructors.map(
+                      (person) =>
+                        `${person.firstName} ${person.lastName}`.trim()
+                    )}
+                    campusCode={campusCode}
+                  />
+                ) : (
+                  "TBA"
+                )}
               </td>
               <td className="py-2 pr-4">{formatMeetings(section)}</td>
               <td className="py-2">
@@ -1113,16 +1117,6 @@ function StatusMessage({
       {children}
     </p>
   );
-}
-
-function formatInstructors(section: Section): string {
-  if (section.instructors.length === 0) return "TBA";
-
-  return section.instructors
-    .map((person) =>
-      `${person.firstName} ${person.lastName}`.trim()
-    )
-    .join(", ");
 }
 
 function formatMeetings(section: Section): string {
@@ -1188,6 +1182,61 @@ function parseMeetingTime(
   if (hours === 24 && minutes !== 0) return null;
 
   return hours * 60 + minutes;
+}
+
+function sectionMatchesMeetingFilters(
+  section: Section,
+  selectedDays: string[],
+  meetingStartTime: string,
+  meetingEndTime: string
+): boolean {
+  const hasTimeFilter = Boolean(meetingStartTime || meetingEndTime);
+  const hasMeetingFilter = selectedDays.length > 0 || hasTimeFilter;
+
+  if (!hasMeetingFilter) return true;
+
+  const requestedStart = meetingStartTime
+    ? parseMeetingTime(meetingStartTime)
+    : 0;
+  const requestedEnd = meetingEndTime
+    ? parseMeetingTime(meetingEndTime)
+    : 1439;
+
+  if (
+    requestedStart === null ||
+    requestedEnd === null ||
+    requestedStart > requestedEnd
+  ) {
+    return false;
+  }
+
+  const meetings = section.meetings;
+
+  const meetingMatchesTime = (meeting: Section["meetings"][number]) => {
+    if (!hasTimeFilter) return true;
+
+    const start = parseMeetingTime(meeting.startTime);
+    const end = parseMeetingTime(meeting.endTime);
+
+    return (
+      start !== null &&
+      end !== null &&
+      start <= requestedEnd &&
+      end >= requestedStart
+    );
+  };
+
+  if (selectedDays.length === 0) {
+    return meetings.some(meetingMatchesTime);
+  }
+
+  return selectedDays.every((day) =>
+    meetings.some(
+      (meeting) =>
+        meetingHasDay(meeting.days, day) &&
+        meetingMatchesTime(meeting)
+    )
+  );
 }
 
 function meetingHasDay(
