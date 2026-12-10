@@ -33,6 +33,8 @@ test.describe('live dashboard', () => {
 
   test('new accounts show empty states and navigation links', async ({ page }) => {
     await page.goto('/dashboard');
+    await expect(page.getByText('Major', { exact: true })).toBeVisible();
+    await expect(page.getByText('Field of Study', { exact: true })).toHaveCount(0);
     await expect(page.getByTestId('dashboard-stat-completed-courses')).toHaveText('0');
     await expect(page.getByTestId('dashboard-stat-friends')).toHaveText('0');
     await expect(page.getByTestId('dashboard-stat-saved-semester-plans')).toHaveText('0');
@@ -47,6 +49,13 @@ test.describe('live dashboard', () => {
     const plans = page.getByRole('region', { name: 'Saved Semester Plans' });
     await expect(plans).toContainText('No saved semester plans yet.');
     await expect(plans.getByRole('link', { name: 'Open planner' })).toHaveAttribute('href', '/planner');
+    await expect(page.getByRole('region', { name: 'Academic summary' })).toHaveCount(0);
+    await expect(history.getByTestId('dashboard-stat-completed-courses')).toHaveText('0');
+    await expect(social.getByTestId('dashboard-stat-friends')).toHaveText('0');
+    await expect(plans.getByTestId('dashboard-stat-saved-semester-plans')).toHaveText('0');
+    await expect(history.getByRole('link').first()).toHaveText('Upload transcript');
+    await expect(history.getByRole('link', { name: 'View Academic History' })).toHaveClass(/bg-\[#21833c\]/);
+    await expect(history.getByRole('link', { name: 'Upload transcript' })).not.toHaveClass(/bg-\[#21833c\]/);
   });
 
   test('saved transcript and planner data populate the dashboard and reflect removal', async ({ page }) => {
@@ -61,14 +70,16 @@ test.describe('live dashboard', () => {
       await expect(page.getByTestId('dashboard-stat-completed-courses')).toHaveText('2');
       await expect(history.getByRole('listitem')).toHaveCount(2);
       await expect(history.getByRole('listitem').first()).toContainText('ICS 111');
+      await expect(history.getByRole('link', { name: /ICS 111/ })).toHaveAttribute('href', '/courses/ICS-111');
       await expect(history.getByRole('listitem').last()).toContainText('MATH 140');
       await expect(history).toContainText('1 course in progress');
       await expect(history.getByText('ICS 211', { exact: true })).toHaveCount(0);
       await expect(history.getByText('Fictional Transcript Owner', { exact: true })).toHaveCount(0);
-      await expect(history.getByRole('link', { name: 'Manage transcript' })).toHaveAttribute('href', '/upload');
+      await expect(history.getByRole('link', { name: 'Upload new transcript' })).toHaveAttribute('href', '/upload');
       const plans = page.getByRole('region', { name: 'Saved Semester Plans' });
       await expect(page.getByTestId('dashboard-stat-saved-semester-plans')).toHaveText('1');
       await expect(plans.getByRole('listitem')).toContainText('Spring 2027');
+      await expect(plans.getByRole('link', { name: /Spring 2027/ })).toHaveAttribute('href', '/planner?termCode=202730');
       await expect(plans.getByRole('listitem')).toContainText('1 course · 4 planned credits');
       expect((await page.request.delete('/api/transcript')).ok()).toBeTruthy();
       expect((await page.request.put('/api/planner', { data: { semesters: [] } })).ok()).toBeTruthy();
@@ -92,6 +103,7 @@ test.describe('live dashboard', () => {
     await expect(page.getByTestId('dashboard-stat-friends')).toHaveText('1');
     await expect(social.getByRole('listitem')).toHaveCount(1);
     await expect(social.getByRole('listitem')).toContainText(friend.name);
+    await expect(social.getByRole('link', { name: friend.name })).toHaveAttribute('href', `/friends/fictional-dashboard-friend--${friend.id}`);
     await expect(social.getByRole('listitem')).toContainText(friend.major);
     await expect(social.getByText(requester.name, { exact: true })).toHaveCount(0);
     await expect(social.getByRole('link', { name: 'Friend requests (1)' })).toHaveAttribute('href', '/friends/requests');

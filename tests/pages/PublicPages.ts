@@ -4,7 +4,7 @@ import { BasePage } from './BasePage';
 
 export class LandingPage extends BasePage {
   constructor(page: Page) {
-    super(page, '/', "Find the classes you're eligible to take.");
+    super(page, '/', "Discover courses. Plan ahead. Succeed together.");
   }
 
   async openAbout() {

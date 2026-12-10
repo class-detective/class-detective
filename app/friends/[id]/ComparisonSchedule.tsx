@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import ScheduleDayPicker, { scheduleDayClass, useScheduleDay } from "@/components/ScheduleDayPicker";
 import { plannedCourseHref } from "@/lib/courseInfo";
 import { buildComparison, sharedGaps, timeLabel, type Block, type Course, type Owner } from "./comparison";
 
@@ -16,6 +17,8 @@ const scheduleColors = [
 ];
 
 export type ScheduleColorCategory = Owner | "downtime";
+
+const dayNames: Record<string, string> = { Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday", Sat: "Saturday", Sun: "Sunday" };
 export type ScheduleColorIndices = Record<ScheduleColorCategory, number>;
 export const defaultScheduleColors: ScheduleColorIndices = { mine: 0, friend: 1, both: 3, downtime: 2 };
 
@@ -146,13 +149,19 @@ export default function ComparisonSchedule({ mine, friend, mode, friendName, col
   const downtimeColor = `border-dashed ${scheduleColors[colorIndices.downtime].classes}`;
   const ownerLabel = { mine: "Your class", friend: `${friendName}'s class`, both: "Same section", downtime: "Shared downtime" };
   const categories: ScheduleColorCategory[] = mode === "both" ? ["mine", "friend", "both", "downtime"] : [mode];
+  const days = columns.map((day) => ({ key: day, label: day, name: dayNames[day] ?? day }));
+  const busyDays = [...new Set(blocks.map((block) => block.day))];
+  const { active, setActive } = useScheduleDay(days, busyDays);
+  // Phones get one day column; wider screens get the whole week.
+  const gridStyle = { "--schedule-columns": columns.length, "--schedule-min-width": `${52 + columns.length * (mode === "both" ? 192 : 100)}px` } as CSSProperties;
   return <>
       <ScheduleColorLegend labels={ownerLabel} categories={categories} colorIndices={colorIndices} onColorChange={onColorChange} />
-      {!blocks.length ? <p className="mt-5 rounded-xl bg-[#f5faf5] p-5 text-sm text-[#516f62]">No scheduled meetings to display.</p> : <div className="mt-4 overflow-x-auto rounded-xl border border-[#dce9df]"><div className="grid bg-[#f9fcf9]" style={{ minWidth: 52 + columns.length * (mode === "both" ? 192 : 100), gridTemplateColumns: `52px repeat(${columns.length}, minmax(0,1fr))` }}>
+      {blocks.length > 0 && <ScheduleDayPicker days={days} active={active} busyDays={busyDays} onChange={setActive} />}
+      {!blocks.length ? <p className="mt-5 rounded-xl bg-[#f5faf5] p-5 text-sm text-[#516f62]">No scheduled meetings to display.</p> : <div className="mt-4 overflow-x-auto rounded-xl border border-[#dce9df]"><div className="grid grid-cols-[52px_minmax(0,1fr)] bg-[#f9fcf9] sm:min-w-(--schedule-min-width) sm:grid-cols-[52px_repeat(var(--schedule-columns),minmax(0,1fr))]" style={gridStyle}>
         <div className="border-b border-[#dce9df] bg-[#f5faf5]" />
-        {columns.map((day) => <div key={day} className="border-b border-l border-[#dce9df] bg-[#f5faf5] py-2 text-center text-xs font-bold">{day}</div>)}
+        {columns.map((day) => <div key={day} className={`border-b border-l border-[#dce9df] bg-[#f5faf5] py-2 text-center text-xs font-bold ${scheduleDayClass(day, active)}`}><span className="sm:hidden">{dayNames[day] ?? day}</span><span className="hidden sm:inline">{day}</span></div>)}
         <div className="relative bg-white" style={{ height }}>{hours.map((hour) => <span key={hour} className="absolute right-1.5 text-[10px] font-medium text-[#516f62]" style={{ top: (hour - firstHour) * scale + 3 }}>{timeLabel(hour).replace(":00", "")}</span>)}</div>
-        {columns.map((day) => <div key={day} className="relative border-l border-[#dce9df] bg-white" style={{ height }}>
+        {columns.map((day) => <div key={day} className={`relative border-l border-[#dce9df] bg-white ${scheduleDayClass(day, active)}`} style={{ height }}>
           {hours.map((hour) => <div key={hour} className="pointer-events-none absolute inset-x-0 border-t border-[#e5eee7]" style={{ top: (hour - firstHour) * scale }} />)}
           {mode === "both" && <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-1/2 border-l border-dashed border-[#e5eee7]" />}
           {gaps.filter((gap) => gap.day === day).map((gap) => {

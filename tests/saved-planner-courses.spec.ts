@@ -19,6 +19,7 @@ async function setup(page: Page, courses: ScheduledCourse[] = [saved]) {
     saves.push(plan);
     return route.fulfill({ json: { saved: true } });
   });
+  await page.route(/\/api\/subjects(?:\?.*)?$/, (route) => route.fulfill({ json: ['ICS', 'MATH'] }));
   await page.route('**/api/planner/terms', (route) => route.fulfill({ json: { terms: [termCode], complete: true } }));
   return { saves, card: page.getByRole('region', { name: `Spring ${plannedYear}`, exact: true }) };
 }

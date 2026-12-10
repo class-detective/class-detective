@@ -157,7 +157,7 @@ export default function AcademicHistoryContent() {
                                 <td className="px-4 py-3">{href ? <Link href={href} className="block rounded-sm text-[#236a3c] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]">{courseName}</Link> : <div>{courseName}</div>}{/* Phones fold credits and grade into this cell instead of scrolling sideways. */}<p className="mt-1 text-xs text-[#21443a] sm:hidden"><span className="tabular-nums">{course.credits}</span> {course.credits === 1 ? "credit" : "credits"} · Grade <span className="font-semibold">{course.grade || "—"}</span></p>{course.level.toLowerCase() === "transfer" && <span className="mt-2 inline-block rounded-full bg-[#edf5ee] px-2 py-0.5 text-xs font-semibold text-[#516f62]">Transfer</span>}</td>
                                 <td className="hidden px-4 py-3 tabular-nums sm:table-cell">{course.credits}</td>
                                 <td className="hidden px-4 py-3 font-semibold sm:table-cell">{course.grade || "—"}</td>
-                                <td className="px-4 py-3"><AcademicStatusBadge course={course} /></td>
+                                <td className="whitespace-nowrap px-4 py-3"><AcademicStatusBadge course={course} /></td>
                               </tr>
                               );
                             })}

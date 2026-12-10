@@ -28,7 +28,11 @@ const NOT_A_TITLE = /^(?:term|cumulative|overall|transfer)\s+totals\b|\bGPA\b/i;
  * @returns pages of { str, x, y, width }, with y measured from the bottom of the page
  */
 export async function readPdfTextItems(pdfjs, data) {
-  const document = await pdfjs.getDocument({ data, isEvalSupported: false, verbosity: 0 }).promise;
+  // pdf.js 6.2.108 or newer is required: older versions could run JavaScript
+  // hidden in a crafted PDF (CVE-2026-16633). Only text is read here; nothing
+  // in the PDF is rendered or run.
+  const loadingTask = pdfjs.getDocument({ data, verbosity: 0 });
+  const document = await loadingTask.promise;
   try {
     const pages = [];
     for (let number = 1; number <= document.numPages; number += 1) {
@@ -43,7 +47,7 @@ export async function readPdfTextItems(pdfjs, data) {
     }
     return pages;
   } finally {
-    await document.destroy();
+    await loadingTask.destroy();
   }
 }
 
