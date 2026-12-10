@@ -11,6 +11,7 @@ export type PlannerMeeting = {
 export type PlannerCourse = {
   status: "scheduled" | "provisional";
   termCode: string;
+  referenceTermCode?: string;
   crn: string | null;
   section: string | null;
   code: string;
@@ -51,7 +52,7 @@ export function adaptPlannerSemester(semester: PlannerSemester, publishedTerms: 
     const scheduled = published && course.status === "scheduled" && course.termCode === termCode && !!course.crn?.trim();
     const code = course.code.trim().toUpperCase().replace(/\s+/g, " ");
     const meetings = scheduled ? course.meetings.flatMap(adaptMeeting) : [];
-    return { code, name: course.name, sectionId: scheduled ? `${termCode}:${course.crn}` : null, section: scheduled ? course.section : null, meetings };
+    return { code, name: course.name, sectionId: scheduled ? `${termCode}:${course.crn}` : null, section: scheduled ? course.section : null, ...(course.status === "provisional" && course.referenceTermCode && /^\d{4}(10|30|40)$/.test(course.referenceTermCode) ? { referenceTermCode: course.referenceTermCode } : {}), meetings };
   });
   return { published, courses };
 }

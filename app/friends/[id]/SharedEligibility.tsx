@@ -168,7 +168,7 @@ export default function SharedEligibility({ friendId, friendName }: { friendId: 
               <ul className="mt-3 divide-y divide-[#e0e9e2]">
                 {data.courses.map((course) => (
                   <li key={`${course.subject}-${course.courseNumber}`} className="py-1">
-                    <a href={courseHref(course.subject, course.courseNumber)} target="_blank" rel="noopener noreferrer" className="group flex flex-wrap items-center justify-between gap-2 rounded-lg px-2 py-2 transition hover:bg-[#f0f6f1] focus-visible:outline-2 focus-visible:outline-[#236a3c]">
+                    <a href={courseHref(course.subject, course.courseNumber, { termCode: result.term, campusCode: "MAN" })} target="_blank" rel="noopener noreferrer" className="group flex flex-wrap items-center justify-between gap-2 rounded-lg px-2 py-2 transition hover:bg-[#f0f6f1] focus-visible:outline-2 focus-visible:outline-[#236a3c]">
                       <span className="min-w-0">
                         <span className="block font-bold group-hover:text-[#287344] group-hover:underline">{course.subject} {course.courseNumber}</span>
                         <span className="block text-xs text-[#516f62]">{course.title}</span>

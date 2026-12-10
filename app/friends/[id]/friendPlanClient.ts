@@ -17,6 +17,7 @@ function isCourse(value: unknown): value is Course {
     typeof value.code === "string" &&
     typeof value.name === "string" &&
     (typeof value.sectionId === "string" || value.sectionId === null) &&
+    (value.referenceTermCode === undefined || (typeof value.referenceTermCode === "string" && /^\d{4}(10|30|40)$/.test(value.referenceTermCode))) &&
     Array.isArray(value.meetings) &&
     value.meetings.every((meeting) =>
       isRecord(meeting) &&
