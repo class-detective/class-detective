@@ -43,7 +43,7 @@ test('reference semester details identify the planned semester', async ({ page }
 test('API failures remain distinct from unlisted courses and allow term changes', async ({ page }) => {
   await mockTerms(page, true);
   await page.goto('/courses/ECE-362?termCode=202730&campusCode=MAN');
-  await expect(page.getByRole('alert')).toContainText('couldn\'t load course information');
+  await expect(page.getByRole('alert').filter({ hasText: /couldn't load course information/ })).toBeVisible();
   await expect(page.getByText(/is not listed for/)).toHaveCount(0);
   await page.getByLabel('View semester').selectOption('202710');
   await expect(page.getByRole('heading', { level: 1, name: /ECE 362.*Discrete Math/ })).toBeVisible();
