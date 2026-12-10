@@ -252,7 +252,37 @@ function CourseDetails({
           Sections
         </h2>
 
-        <div className="mt-3 overflow-x-auto rounded-2xl border border-[#dbe6df] bg-white shadow-[0_6px_20px_rgba(24,63,46,0.06)]">
+        {/* Phones: one card per section instead of a table that scrolls sideways. */}
+        <ul aria-label="Sections" className="mt-3 space-y-3 sm:hidden">
+          {course.sections.map((section) => (
+            <li
+              key={section.crn || section.section}
+              className="rounded-2xl border border-[#dbe6df] bg-white px-4 py-3 text-sm text-[#21443a] shadow-[0_6px_20px_rgba(24,63,46,0.06)]"
+            >
+              <p className="font-bold text-[#102e25]">
+                Section {section.section}
+                <span className="ml-2 font-mono text-xs font-normal text-[#557166]">CRN {section.crn}</span>
+              </p>
+              <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+                <dt className="text-xs font-semibold uppercase tracking-wide text-[#6b8479]">Instructor</dt>
+                <dd className="min-w-0 break-words"><Instructors section={section} /></dd>
+                <dt className="text-xs font-semibold uppercase tracking-wide text-[#6b8479]">When</dt>
+                <dd className="min-w-0 break-words">{formatMeetings(section)}</dd>
+                <dt className="text-xs font-semibold uppercase tracking-wide text-[#6b8479]">Where</dt>
+                <dd className="min-w-0 break-words">{formatLocation(section)}</dd>
+                <dt className="text-xs font-semibold uppercase tracking-wide text-[#6b8479]">Seats</dt>
+                <dd>
+                  {section.seatsAvailable ?? "Unknown"}
+                  {section.maximumEnrollment !== null && ` / ${section.maximumEnrollment}`}
+                </dd>
+                <dt className="text-xs font-semibold uppercase tracking-wide text-[#6b8479]">Waitlist</dt>
+                <dd>{section.waitlistCount ?? "Unknown"}</dd>
+              </dl>
+            </li>
+          ))}
+        </ul>
+
+        <div className="mt-3 hidden overflow-x-auto rounded-2xl border border-[#dbe6df] bg-white shadow-[0_6px_20px_rgba(24,63,46,0.06)] sm:block">
           <table className="w-full min-w-[720px] text-left text-sm">
             <thead className="bg-[#f7fbf8] text-xs uppercase tracking-wide text-[#6b8479]">
               <tr>

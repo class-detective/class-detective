@@ -201,7 +201,7 @@ export default function Navbar({
     pathname !== null && (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
 
   const navLinkClass = (href: string) =>
-    `pb-1 transition-colors hover:text-white ${
+    `py-2 transition-colors hover:text-white lg:py-0 lg:pb-1 ${
       isActive(href)
         ? "border-b-2 border-[#92e588] text-white"
         : "text-white/85"
@@ -230,15 +230,15 @@ export default function Navbar({
             </span>
           </Link>
 
-          <div className="order-3 flex w-full items-center justify-center gap-6 text-sm font-semibold sm:gap-9 sm:text-base lg:order-2 lg:w-auto">
+          <div className="order-3 flex w-full flex-wrap items-center justify-center gap-x-5 gap-y-1 text-sm font-semibold sm:gap-x-9 sm:text-base lg:order-2 lg:w-auto">
             <Link href="/courses" onNavigate={guardNavigation} aria-current={isActive("/courses") ? "page" : undefined} className={navLinkClass("/courses")}>
               Courses
             </Link>
             {authState.status === "loading" && (
               <>
-                <span aria-hidden="true" className="invisible pb-1">Planner</span>
-                <span aria-hidden="true" className="invisible pb-1">Friends</span>
-                <span aria-hidden="true" className="invisible pb-1">Upload</span>
+                <span aria-hidden="true" className="invisible py-2 lg:py-0 lg:pb-1">Planner</span>
+                <span aria-hidden="true" className="invisible py-2 lg:py-0 lg:pb-1">Friends</span>
+                <span aria-hidden="true" className="invisible py-2 lg:py-0 lg:pb-1">Upload</span>
               </>
             )}
             {authState.status === "signedIn" && (

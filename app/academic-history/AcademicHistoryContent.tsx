@@ -144,16 +144,16 @@ export default function AcademicHistoryContent() {
                         <p className="text-sm font-semibold text-[#516f62]">{courses.length} {courses.length === 1 ? "course" : "courses"} · {summarizeCourses(courses).credits} credits listed</p>
                       </div>
                       <div className="overflow-x-auto">
-                        <table className="w-full min-w-[540px] text-left text-sm" aria-label={`${term} courses`}>
+                        <table className="w-full text-left text-sm sm:min-w-[540px]" aria-label={`${term} courses`}>
                           <thead className="border-b border-[#e0e9e2] bg-[#f9fcf9] text-[#516f62]">
-                            <tr>{["Course", "Credits", "Grade", "Status"].map((heading) => <th scope="col" key={heading} className="px-4 py-3 font-semibold">{heading}</th>)}</tr>
+                            <tr>{["Course", "Credits", "Grade", "Status"].map((heading) => <th scope="col" key={heading} className={`px-4 py-3 font-semibold ${heading === "Credits" || heading === "Grade" ? "hidden sm:table-cell" : ""}`}>{heading}</th>)}</tr>
                           </thead>
                           <tbody className="divide-y divide-[#e0e9e2]">
                             {courses.map((course, index) => (
                               <tr key={index} className="align-top">
-                                <td className="px-4 py-3"><p className="font-bold">{course.subject} {course.courseNumber}</p><p className="mt-1 break-words text-xs leading-relaxed text-[#516f62]">{course.title}</p>{course.level.toLowerCase() === "transfer" && <span className="mt-2 inline-block rounded-full bg-[#edf5ee] px-2 py-0.5 text-xs font-semibold text-[#516f62]">Transfer</span>}</td>
-                                <td className="px-4 py-3 tabular-nums">{course.credits}</td>
-                                <td className="px-4 py-3 font-semibold">{course.grade || "—"}</td>
+                                <td className="px-4 py-3"><p className="font-bold">{course.subject} {course.courseNumber}</p><p className="mt-1 break-words text-xs leading-relaxed text-[#516f62]">{course.title}</p>{/* Phones fold credits and grade into this cell instead of scrolling sideways. */}<p className="mt-1 text-xs text-[#21443a] sm:hidden"><span className="tabular-nums">{course.credits}</span> {course.credits === 1 ? "credit" : "credits"} · Grade <span className="font-semibold">{course.grade || "—"}</span></p>{course.level.toLowerCase() === "transfer" && <span className="mt-2 inline-block rounded-full bg-[#edf5ee] px-2 py-0.5 text-xs font-semibold text-[#516f62]">Transfer</span>}</td>
+                                <td className="hidden px-4 py-3 tabular-nums sm:table-cell">{course.credits}</td>
+                                <td className="hidden px-4 py-3 font-semibold sm:table-cell">{course.grade || "—"}</td>
                                 <td className="px-4 py-3"><span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${course.status === "in_progress" ? "bg-amber-50 text-amber-900" : "bg-[#e4f3e6] text-[#215735]"}`}>{course.status === "in_progress" ? "In progress" : "Completed"}</span></td>
                               </tr>
                             ))}

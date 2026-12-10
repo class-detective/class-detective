@@ -75,7 +75,7 @@ export default function FriendContent({ initialSnapshot }: { initialSnapshot: Fr
     }
   }
   return <main className="w-full flex-1 bg-[#f0f6f1] text-[#102e25]"><div className="mx-auto max-w-7xl px-5 py-9 sm:px-8 sm:py-12 lg:px-12">
-    <Link href="/friends" className="inline-flex items-center gap-2 text-sm font-bold text-[#287344] hover:underline focus-visible:outline-2 focus-visible:outline-[#21833c]">← Back to friends</Link>
+    <Link href="/friends" className="inline-flex min-h-10 items-center gap-2 text-sm font-bold text-[#287344] hover:underline focus-visible:outline-2 focus-visible:outline-[#21833c]">← Back to friends</Link>
     <div className="mt-6"><p className="text-xs font-bold uppercase tracking-[0.15em] text-[#287344]">Friend</p><h1 className="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">{profile.name}</h1><p className="mt-1 text-sm text-[#516f62]">{profile.major}</p></div>
     <div className="mt-4 h-1 w-16 rounded-full bg-[#64b66a]" />
     <p className="mt-4 max-w-2xl leading-relaxed text-[#516f62]">Compare semester plans, find classes you can take together, and manage which plans you share.</p>
