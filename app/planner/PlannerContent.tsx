@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { PlannedCourse, SemesterPlan, Term } from "./types";
 import { conflicts, fetchCourses, hasUnknownMeetings, isAsynchronous, schedule, termCode, fallbackPublication, fetchPublishedTerms, latestReferenceTerm, courseCanBeSelected, upsertCourse, normalizePlannedCourseCodes } from "./courseData";
-import type { CourseResult, PublicationInfo } from "./courseData";
+import type { CourseResult, CourseSearchResult, PublicationInfo } from "./courseData";
+import { checkSavedCourse } from "./savedCourseValidation";
 import CachedCourseNotice from "@/components/CachedCourseNotice";
 import WeeklySchedule from "./WeeklySchedule";
 import CourseColorPicker from "./CourseColorPicker";
@@ -181,7 +182,7 @@ function RemovalDialog({ request, onCancel, onConfirm }: { request: RemovalReque
 type SemesterCardProps = {
   semester: SemesterPlan;
   history: EligibilityHistory;
-  onAddCourse: (course: PlannedCourse) => string;
+  onAddCourse: (course: PlannedCourse, replaceScheduled?: boolean) => string;
   onRemoveCourse: (code: string) => void;
   onChangeColor: (code: string, colorIndex: number) => void;
   onRemoveSemester: () => void;
@@ -205,7 +206,12 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
   const [publicationInfo, setPublicationInfo] = useState<PublicationInfo>(fallbackPublication);
   const [checking, setChecking] = useState(true);
   const [resultMode, setResultMode] = useState<"published" | "reference">("published");
-  const [courseAvailability, setCourseAvailability] = useState<Record<string, "available" | "missing" | "unverified">>({});
+  const [validationAttempt, setValidationAttempt] = useState(0);
+  const [validation, setValidation] = useState<{ key: string; results: Record<string, CourseSearchResult | null> }>({ key: "", results: {} });
+  const [searchCompleteLive, setSearchCompleteLive] = useState(false);
+  const savedSubjects = [...new Set(semester.courses.map((course) => course.code.split(" ")[0]))].sort().join("|");
+  const validationKey = `${targetTerm}:${savedSubjects}:${validationAttempt}`;
+  const validationPending = validation.key !== validationKey;
   const provisionalCodes = semester.courses.filter((course) => course.status === "provisional").map((course) => course.code).sort().join("|");
   const hasProvisional = provisionalCodes.length > 0;
   const published = publicationInfo.terms.includes(targetTerm);
@@ -240,21 +246,24 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
   }, []);
 
   useEffect(() => {
-    if (!published || !provisionalCodes) return;
+    if (checking || !published || !savedSubjects) return;
     let active = true;
-    const codes = provisionalCodes.split("|");
-    const subjects = [...new Set(codes.map((code) => code.split(" ")[0]))];
-    void Promise.allSettled(subjects.map((subject) => fetchCourses(targetTerm, subject))).then((responses) => {
-      if (!active) return;
-      const statuses: Record<string, "available" | "missing" | "unverified"> = {};
-      for (const code of codes) {
-        const response = responses[subjects.indexOf(code.split(" ")[0])];
-        statuses[code] = response.status === "fulfilled" && !response.value.cachedAt ? response.value.courses.some((course) => course.code === code) ? "available" : "missing" : "unverified";
+    const subjects = savedSubjects.split("|");
+    void Promise.all(subjects.map(async (subject) => {
+      try {
+        return [subject, await fetchCourses(targetTerm, subject, true)] as const;
+      } catch {
+        return [subject, null] as const;
       }
-      setCourseAvailability(statuses);
+    })).then((entries) => {
+      if (active) setValidation({ key: validationKey, results: Object.fromEntries(entries) });
     });
     return () => { active = false; };
-  }, [targetTerm, published, provisionalCodes]);
+  }, [checking, published, savedSubjects, targetTerm, validationKey]);
+
+  function savedCheck(course: PlannedCourse) {
+    return checkSavedCourse(course, !published || validationPending ? null : validation.results[course.code.split(" ")[0]], targetTerm);
+  }
 
   const referenceTerm = latestReferenceTerm(publicationInfo);
 
@@ -263,6 +272,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
     setSearchInput({ value, expand });
     setResults([]);
     setCachedAt(null);
+    setSearchCompleteLive(false);
     setExpandedCourses([]);
     setSearched(false);
     setError("");
@@ -285,7 +295,8 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
       const mode = published ? "published" : "reference";
       const sourceTerm = published ? targetTerm : referenceTerm;
       try {
-        const { courses, cachedAt } = await fetchCourses(sourceTerm, subject);
+        const response = await fetchCourses(sourceTerm, subject, searchInput.expand);
+        const { courses, cachedAt, completeLive } = response;
         if (!isCurrent()) return;
         const matching = courses.filter((course) => {
           if (!course.code.startsWith(`${subject} `)) return false;
@@ -296,10 +307,10 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
         setResultMode(mode);
         setResults(matching);
         setCachedAt(cachedAt);
+        setSearchCompleteLive(completeLive);
         setSearched(true);
         if (searchInput.expand && number && mode === "published") {
           const code = `${subject} ${number}`;
-          setCourseAvailability((current) => ({ ...current, [code]: cachedAt ? "unverified" : matching.length ? "available" : "missing" }));
           if (matching.length) setExpandedCourses([code]);
         }
       } catch (error) {
@@ -318,8 +329,16 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
   function selectCourse(course: CourseResult) {
     if (!published || resultMode !== "published" || course.termCode !== targetTerm || course.credits === null) return;
     const candidate = { ...course, description: results.find((section) => section.code === course.code && section.description?.trim())?.description ?? course.description, credits: course.credits };
-    if (!courseCanBeSelected(semester.courses, candidate)) return;
-    setSelectionError(onAddCourse(candidate));
+    const existing = semester.courses.find((item) => item.code === candidate.code);
+    const replacing = existing?.status === "scheduled" && searchInput.expand && searchCompleteLive;
+    if (replacing && !candidate.name.trim()) return;
+    if (!courseCanBeSelected(semester.courses, candidate, replacing)) return;
+    const message = onAddCourse(candidate, replacing);
+    setSelectionError(message);
+    if (!message) {
+      if (replacing) updateSearch("");
+      setValidationAttempt((attempt) => attempt + 1);
+    }
   }
 
   function selectProvisional(sections: CourseResult[]) {
@@ -377,12 +396,19 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
             </div>
           </div>
         )}
+        {published && semester.courses.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[#516f62]">
+            <p role="status">{checking || validationPending ? "Checking saved course sections…" : "Saved sections checked. Changes require your confirmation."}</p>
+            <button type="button" disabled={checking || validationPending} onClick={() => { if (searchInput.expand) updateSearch(searchInput.value, true); setValidationAttempt((attempt) => attempt + 1); }} className="font-bold text-[#236a3c] underline disabled:opacity-50">Recheck saved sections</button>
+          </div>
+        )}
         {semester.courses.length === 0 ? (
           <p className="mt-5 rounded-xl bg-[#f5faf5] px-4 py-5 text-sm text-[#516f62]">No courses planned for this semester yet.</p>
         ) : (
           <ul className="mt-4 divide-y divide-[#e5eee7]">
             {semester.courses.map((course) => {
               const expanded = expandedPlannedCode === course.code;
+              const check = savedCheck(course);
               const detailsId = `${key}-${encodeURIComponent(course.code)}-planned-details`;
               return (
                 <li key={course.code} className="py-2">
@@ -404,6 +430,13 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
                         {published && course.status === "scheduled" && <CourseColorPicker code={course.code} colorIndex={getCourseColorIndex(course)} onChange={(colorIndex) => onChangeColor(course.code, colorIndex)} />}
                       </div>
                     </div>
+                    {!checking && (!published || !validationPending) && course.status === "scheduled" && check.status !== "current" && (
+                      <div role="status" className="mx-2 mt-2 rounded-lg border border-[#e5ddc9] bg-[#faf7ef] px-3 py-2 text-xs text-[#79663f]">
+                        <p className="font-bold">{check.status === "missing" ? "Saved section no longer listed" : check.status === "changed" ? "Saved section information changed" : "Saved section could not be verified"}</p>
+                        {check.changes && <p>Changed: {check.changes.join(", ")}.</p>}
+                        <p>Your saved details and schedule are kept until you choose an update. {check.status === "unverified" && "Live, complete course data is needed to confirm availability."}</p>
+                      </div>
+                    )}
                     <div id={detailsId} hidden={!expanded} className="mx-2 mt-2 border-t border-[#dce9df] px-2 pb-2 pt-4">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0 break-words">
@@ -413,10 +446,11 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
                               <p className="mt-2 text-sm font-bold">{course.instructors.length > 0 ? <InstructorRatings names={course.instructors} campusCode="MAN" /> : "Instructor not listed"}</p>
                               <MeetingDetails course={course} />
                               <p className="mt-2 text-xs text-[#516f62]">CRN {course.crn}{course.section && ` · Section ${course.section}`}</p>
+                              {published && <button type="button" disabled={checking} onClick={() => chooseSection(course.code)} className="mt-2 text-sm font-bold text-[#236a3c] underline disabled:opacity-50">{check.status === "changed" ? "Review / change section" : "Change section"}</button>}
                             </>
                           ) : published ? (
                             <div className="mt-2 space-y-1">
-                              <p className="text-xs text-[#79663f]">{courseAvailability[course.code] === "available" ? "Sections available" : courseAvailability[course.code] === "missing" ? "No sections available yet" : "Section availability not confirmed"}</p>
+                              <p className="text-xs text-[#79663f]">{check.status === "available" ? "Sections available" : check.status === "missing" ? "No sections available yet" : "Section availability not confirmed"}</p>
                               <button type="button" disabled={checking} onClick={() => chooseSection(course.code)} className="text-sm font-bold text-[#236a3c] underline disabled:opacity-50">Select Section</button>
                             </div>
                           ) : null}
@@ -443,7 +477,8 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
           {!checking && !loading && searchInput.value.trim().length >= 2 && !parseSearch(searchInput.value) && <p className="mt-2 text-xs text-[#516f62]">Enter a subject or course code, such as ICS or ICS 314.</p>}
           {error && <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-[#a33d3d]"><p role="alert">{error}</p><button type="button" onClick={() => updateSearch(searchInput.value, searchInput.expand)} className="font-semibold underline underline-offset-2">Retry</button></div>}
           {searched && !loading && !error && cachedAt && <CachedCourseNotice cachedAt={cachedAt} className="mt-3" />}
-          {searched && results.length === 0 && <p role="status" className="mt-3 text-sm text-[#516f62]">{resultMode === "reference" ? "No matching courses found in the reference schedule." : "No matching sections returned for this published semester."}</p>}
+          {searched && searchInput.expand && resultMode === "published" && !searchCompleteLive && semester.courses.some((course) => course.status === "scheduled" && course.code === searchInput.value) && <p role="status" className="mt-3 text-sm text-[#79663f]">Live, complete course data is required to replace a saved section. Try again when current data is available.</p>}
+          {searched && results.length === 0 && <p role="status" className="mt-3 text-sm text-[#516f62]">{resultMode === "reference" ? "No matching courses found in the reference schedule." : searchCompleteLive ? "No matching sections returned for this published semester." : "No matching sections could be confirmed with the available data."}</p>}
         </div>
         {results.length > 0 && (
           <div className="mt-4 max-h-[480px] space-y-3 overflow-y-auto rounded-xl" aria-label="Matching courses">
@@ -458,14 +493,17 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
               const sectionList = (
                 <div className="space-y-2">
                   {sections.map((course) => {
-                    const duplicate = semester.courses.some((item) => (item.code === course.code && item.status === "scheduled") || item.crn === course.crn);
+                    const replacing = existing?.status === "scheduled" && searchInput.expand && searchCompleteLive;
+                    const sameSection = existing?.status === "scheduled" && existing.crn === course.crn;
+                    const unchanged = sameSection && checkSavedCourse(existing, { courses: results, cachedAt, completeLive: searchCompleteLive }, targetTerm).status === "current";
+                    const duplicate = (existing?.status === "scheduled" && (!replacing || unchanged)) || semester.courses.some((item) => item.code !== course.code && item.crn === course.crn);
                     const overlapping = semester.courses.filter((item) => item.code !== course.code && conflicts(item, course));
                     const unknown = hasUnknownMeetings(course);
                     const unknownPlanned = semester.courses.filter((item) => item.code !== course.code && item.status === "scheduled" && hasUnknownMeetings(item));
                     const awaitingSections = semester.courses.filter((item) => item.code !== course.code && item.status === "provisional");
                     const hasFixedMeeting = course.meetings.some((meeting) => schedule(meeting) !== null);
                     const needsConflictCheck = unknown || hasFixedMeeting;
-                    const blocked = duplicate || overlapping.length > 0 || course.credits === null || (atCourseLimit && !existing);
+                    const blocked = duplicate || overlapping.length > 0 || course.credits === null || (replacing && !course.name.trim()) || (atCourseLimit && !existing);
                     return (
                       <div key={course.crn} className="rounded-lg border border-[#e3ede6] bg-[#f9fcf9] p-3">
                         <div className="flex items-start justify-between gap-3">
@@ -474,9 +512,9 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
                             <MeetingDetails course={course} showWarning={false} />
                             <p className="mt-2 text-xs text-[#516f62]">{course.section ? `Section ${course.section} · ` : ""}CRN {course.crn}{!sameCredits && ` · ${course.credits === null ? "Credits unavailable" : `${formatCredits(course.credits)} cr.`}`}</p>
                           </div>
-                          <button type="button" aria-label={`Add ${course.code}, CRN ${course.crn}`} disabled={blocked} onClick={() => selectCourse(course)} className={`${primaryButton} shrink-0 disabled:cursor-not-allowed disabled:opacity-40`}>{duplicate && semester.courses.some((item) => item.crn === course.crn) ? "Added" : existing?.status === "provisional" ? "Select Section" : "Add"}</button>
+                          <button type="button" aria-label={`${replacing && !unchanged ? sameSection ? "Update" : "Replace" : "Add"} ${course.code}, CRN ${course.crn}`} disabled={blocked} onClick={() => selectCourse(course)} className={`${primaryButton} shrink-0 disabled:cursor-not-allowed disabled:opacity-40`}>{duplicate && sameSection ? "Added" : replacing ? sameSection ? "Update Section" : "Replace Section" : existing?.status === "provisional" ? "Select Section" : "Add"}</button>
                         </div>
-                        {existing?.status === "provisional" && course.credits !== null && existing.credits !== course.credits && <p className="mt-2 text-xs font-semibold text-[#80590d]">Credits changed from {formatCredits(existing.credits)} to {formatCredits(course.credits)}.</p>}
+                        {existing && (existing.status === "provisional" || replacing) && course.credits !== null && existing.credits !== course.credits && <p className="mt-2 text-xs font-semibold text-[#80590d]">Credits changed from {formatCredits(existing.credits)} to {formatCredits(course.credits)}.</p>}
                         {overlapping.length > 0 && !duplicate && <p className="mt-2 text-sm font-semibold text-[#a33d3d]">Time conflict with {overlapping.map((item) => item.code).join(", ")}.</p>}
                         {course.credits === null && <p className="mt-2 text-sm text-[#a33d3d]">A single valid credit value is required before adding this section.</p>}
                         {unknown && !blocked && <p className="mt-2 text-xs text-[#80590d]">Meeting times for this section are incomplete. Some conflicts cannot be checked.</p>}
@@ -711,9 +749,11 @@ export default function PlannerContent() {
     if (!planError) setUndo(null);
   }
 
-  function addCourse(key: string, course: PlannedCourse) {
+  function addCourse(key: string, course: PlannedCourse, replaceScheduled = false) {
+    const semester = semesters.find((item) => semesterKey(item) === key);
+    if (!semester || course.termCode !== termCode(semester) || !courseCanBeSelected(semester.courses, course, replaceScheduled)) return "This section cannot be selected. Check for conflicts or duplicate courses.";
     const nextPlan = semesters.map((semester) => semesterKey(semester) === key && course.termCode === termCode(semester)
-      ? { ...semester, courses: assignCourseColors(upsertCourse(semester.courses, course)) }
+      ? { ...semester, courses: assignCourseColors(upsertCourse(semester.courses, course, replaceScheduled)) }
       : semester);
     const validationError = applyPlan(nextPlan);
     if (!validationError) setUndo(null);
@@ -869,7 +909,7 @@ export default function PlannerContent() {
                   key={key}
                   semester={semester}
                   history={history}
-                  onAddCourse={(course) => addCourse(key, course)}
+                  onAddCourse={(course, replaceScheduled) => addCourse(key, course, replaceScheduled)}
                   onChangeColor={(code, colorIndex) => changeCourseColor(key, code, colorIndex)}
                   onRemoveCourse={(code) => {
                     const course = semester.courses.find((item) => item.code === code);
