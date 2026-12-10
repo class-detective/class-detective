@@ -2,7 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, use, useEffect, useMemo, useRef, useState } from "react";
+import { browser } from "react-dom";
 import CachedCourseNotice from "@/components/CachedCourseNotice";
 import { cachedAtFromHeaders } from "@/lib/courseSnapshot";
 import useCourses from "@/components/useCourses";
@@ -17,6 +18,13 @@ import {
 } from "@/lib/eligibilityService";
 import { courseHref } from "@/lib/courseInfo";
 import {
+  COURSE_BROWSE_CAMPUSES as CAMPUSES,
+  COURSE_BROWSE_SEMESTERS as SEMESTERS,
+  courseBrowseHref,
+  initialCourseBrowseState,
+  saveCourseBrowseState,
+} from "@/lib/courseBrowseState";
+import {
   formatCredits,
   formatSeatsOpen,
   groupSections,
@@ -26,46 +34,41 @@ import {
 
 type Section = ReturnType<typeof useCourses>["courses"][number];
 
-interface SemesterOption {
-  label: string;
-  code: string;
+export default function CoursesPage() {
+  return (
+    <Suspense fallback={<CoursesFallback />}>
+      <CourseBrowser />
+    </Suspense>
+  );
 }
 
-const SEMESTERS: SemesterOption[] = [
-  { label: "Spring 2027", code: "202730" },
-  { label: "Spring Extension 2027", code: "202733" },
-  { label: "Fall 2026", code: "202710" },
-  { label: "Fall Extension 2026", code: "202713" },
-  { label: "Summer 2026", code: "202640" },
-  { label: "Summer Extension 2026", code: "202643" },
-  { label: "Spring 2026", code: "202630" },
-  { label: "Spring Extension 2026", code: "202633" },
-];
+// Shown in the prerendered HTML until the browser restores the last search.
+function CoursesFallback() {
+  return (
+    <main className="w-full flex-1 bg-[#f0f6f1] px-5 py-10 text-[#16362e] sm:px-8 lg:px-12 lg:py-14">
+      <div className="mx-auto w-full max-w-5xl">
+        <h1 className="text-3xl font-extrabold tracking-tight text-[#102e25] sm:text-4xl">
+          Browse Courses
+        </h1>
+        <p role="status" className="mt-2 text-base text-[#557166] sm:text-lg">
+          Loading courses…
+        </p>
+      </div>
+    </main>
+  );
+}
 
-const CAMPUSES = [
-  { code: "HAW", name: "Hawaii Community College" },
-  { code: "HON", name: "Honolulu Community College" },
-  { code: "KAP", name: "Kapiolani Community College" },
-  { code: "KAU", name: "Kauai Community College" },
-  { code: "LEE", name: "Leeward Community College" },
-  { code: "HIL", name: "University of Hawaii at Hilo" },
-  { code: "MAN", name: "University of Hawaii at Manoa" },
-  { code: "MAU", name: "University of Hawaii Maui College" },
-  { code: "WOA", name: "University of Hawaii - West Oahu" },
-  { code: "WIN", name: "Windward Community College" },
-] as const;
-
-const DEFAULT_SUBJECT = "ICS";
-const DEFAULT_TERM_CODE = "202730";
-const DEFAULT_CAMPUS = "MAN";
-
-export default function CoursesPage() {
+function CourseBrowser() {
+  // The last search lives in the URL and this tab's sessionStorage, which only
+  // exist in the browser, so this part of the page is not prerendered.
+  use(browser("Course Browse restores your last search from the URL and this tab's session."));
+  const [initial] = useState(() => initialCourseBrowseState(window.location.search));
   const historyState = useEligibilityHistory();
 
   const [selectedTermCode, setSelectedTermCode] =
-    useState(DEFAULT_TERM_CODE);
+    useState(initial.termCode);
   const [selectedCampus, setSelectedCampus] =
-    useState(DEFAULT_CAMPUS);
+    useState(initial.campusCode);
 
   const selectedSemester =
     SEMESTERS.find(
@@ -78,7 +81,7 @@ export default function CoursesPage() {
     )?.name ?? selectedCampus;
 
   const [selectedSubject, setSelectedSubject] =
-    useState(DEFAULT_SUBJECT);
+    useState(initial.subject);
   const [subjectCodes, setSubjectCodes] = useState<string[]>([]);
   const [subjectSearch, setSubjectSearch] = useState("");
   const [subjectDropdownOpen, setSubjectDropdownOpen] =
@@ -94,18 +97,64 @@ export default function CoursesPage() {
     selectedCampus
   );
 
-  const [query, setQuery] = useState("");
-  const [openKey, setOpenKey] = useState<string | null>(null);
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const [selectedDays, setSelectedDays] = useState<string[]>([]);
-  const [meetingStartTime, setMeetingStartTime] = useState("");
-  const [meetingEndTime, setMeetingEndTime] = useState("");
-  const [selectedInstructor, setSelectedInstructor] = useState("");
+  const [query, setQuery] = useState(initial.query);
+  const [openKey, setOpenKey] = useState<string | null>(initial.openKey);
+  const [selectedDays, setSelectedDays] = useState<string[]>(initial.days);
+  const [meetingStartTime, setMeetingStartTime] = useState(initial.startTime);
+  const [meetingEndTime, setMeetingEndTime] = useState(initial.endTime);
+  const [selectedInstructor, setSelectedInstructor] = useState(initial.instructor);
   const [instructorSearch, setInstructorSearch] = useState("");
   const [instructorDropdownOpen, setInstructorDropdownOpen] =
     useState(false);
-  const [selectedLevel, setSelectedLevel] = useState("");
-  const [selectedCredits, setSelectedCredits] = useState("");
+  const [selectedLevel, setSelectedLevel] = useState(initial.level);
+  const [selectedCredits, setSelectedCredits] = useState(initial.credits);
+  // Reopen the filter panel when coming back with filters applied.
+  const [filtersOpen, setFiltersOpen] = useState(
+    () =>
+      initial.days.length > 0 ||
+      Boolean(initial.startTime || initial.endTime || initial.instructor || initial.level || initial.credits)
+  );
+  // Bring the course that was open back into view once its row is listed again.
+  const scrollToKey = useRef(initial.openKey);
+
+  // Keep the URL and this tab's saved state in step with what is on screen, so
+  // the browser's back button, a reload, the navbar link and "Back to search"
+  // all return to the same results.
+  useEffect(() => {
+    const state = {
+      termCode: selectedTermCode,
+      campusCode: selectedCampus,
+      subject: selectedSubject,
+      query,
+      days: selectedDays,
+      startTime: meetingStartTime,
+      endTime: meetingEndTime,
+      instructor: selectedInstructor,
+      level: selectedLevel,
+      credits: selectedCredits,
+      openKey,
+    };
+    saveCourseBrowseState(state);
+    const href = courseBrowseHref(state);
+    if (
+      window.location.pathname === "/courses" &&
+      `${window.location.pathname}${window.location.search}` !== href
+    ) {
+      window.history.replaceState(null, "", href);
+    }
+  }, [
+    selectedTermCode,
+    selectedCampus,
+    selectedSubject,
+    query,
+    selectedDays,
+    meetingStartTime,
+    meetingEndTime,
+    selectedInstructor,
+    selectedLevel,
+    selectedCredits,
+    openKey,
+  ]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -307,6 +356,17 @@ export default function CoursesPage() {
       selectedCredits,
     ]
   );
+
+  useEffect(() => {
+    const key = scrollToKey.current;
+    if (!key || loading) return;
+    scrollToKey.current = null;
+    if (results.some((course) => course.key === key)) {
+      document
+        .getElementById(`course-${key}`)
+        ?.scrollIntoView({ block: "center" });
+    }
+  }, [results, loading]);
 
   const activeFilterCount =
     selectedDays.length +
@@ -959,7 +1019,7 @@ function CourseRow({
   )}`;
 
   return (
-    <li className="overflow-hidden rounded-2xl border border-[#dbe6df] bg-white shadow-[0_6px_20px_rgba(24,63,46,0.06)]">
+    <li id={`course-${course.key}`} className="overflow-hidden rounded-2xl border border-[#dbe6df] bg-white shadow-[0_6px_20px_rgba(24,63,46,0.06)]">
       <button
         type="button"
         onClick={onToggle}
