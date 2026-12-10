@@ -295,6 +295,7 @@ export default function UploadContent() {
     <main className="w-full flex-1 bg-[#f0f6f1] text-[#102e25]">
       <div className="mx-auto max-w-6xl px-5 py-9 sm:px-8 sm:py-12 lg:px-12">
         <header className="mb-8">
+          {account === "signed_in" && <Link href="/academic-history" className="mb-4 inline-flex text-sm font-semibold text-[#21833c] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]">← View Academic History</Link>}
           <p className="mb-2 text-xs font-bold uppercase tracking-widest text-[#368454]">Academic history</p>
           <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Upload Your Transcript</h1>
           <div className="mt-3 h-1 w-16 rounded-full bg-[#64b66a]" />

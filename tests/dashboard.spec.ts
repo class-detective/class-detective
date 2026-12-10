@@ -92,6 +92,7 @@ test.describe('live dashboard', () => {
     await expect(page.getByTestId('dashboard-stat-friends')).toHaveText('1');
     await expect(social.getByRole('listitem')).toHaveCount(1);
     await expect(social.getByRole('listitem')).toContainText(friend.name);
+    await expect(social.getByRole('link', { name: friend.name })).toHaveAttribute('href', `/friends/fictional-dashboard-friend--${friend.id}`);
     await expect(social.getByRole('listitem')).toContainText(friend.major);
     await expect(social.getByText(requester.name, { exact: true })).toHaveCount(0);
     await expect(social.getByRole('link', { name: 'Friend requests (1)' })).toHaveAttribute('href', '/friends/requests');

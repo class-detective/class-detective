@@ -238,7 +238,7 @@ export default function Navbar({
               <>
                 <span aria-hidden="true" className="invisible py-2 lg:py-0 lg:pb-1">Planner</span>
                 <span aria-hidden="true" className="invisible py-2 lg:py-0 lg:pb-1">Friends</span>
-                <span aria-hidden="true" className="invisible py-2 lg:py-0 lg:pb-1">Upload</span>
+                <span aria-hidden="true" className="invisible py-2 lg:py-0 lg:pb-1">Academic History</span>
               </>
             )}
             {authState.status === "signedIn" && (
@@ -249,8 +249,8 @@ export default function Navbar({
                 <Link href="/friends" onNavigate={guardNavigation} aria-current={isActive("/friends") ? "page" : undefined} className={navLinkClass("/friends")}>
                   Friends
                 </Link>
-                <Link href="/upload" onNavigate={guardNavigation} aria-current={isActive("/upload") ? "page" : undefined} className={navLinkClass("/upload")}>
-                  Upload
+                <Link href="/academic-history" onNavigate={guardNavigation} aria-current={isActive("/academic-history") ? "page" : undefined} className={navLinkClass("/academic-history")}>
+                  Academic History
                 </Link>
               </>
             )}

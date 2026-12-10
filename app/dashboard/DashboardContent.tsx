@@ -4,6 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { friendRouteKey } from "../friends/[id]/friendPlanService";
+import { MAJORS } from "@/lib/majors";
 import { readAcademicSummary, readFriendsSummary, readSavedPlans } from "./dashboardData";
 
 type AccountProfile = {
@@ -161,7 +163,10 @@ export default function DashboardContent() {
   return <DashboardOverview key={profileState.profile.email} profile={profileState.profile} />;
 }
 
-function DashboardOverview({ profile }: { profile: AccountProfile }) {
+function DashboardOverview({ profile: initialProfile }: { profile: AccountProfile }) {
+  const [profile, setProfile] = useState(initialProfile);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [profileNotice, setProfileNotice] = useState("");
   const academic = useDashboardData("/api/transcript", readAcademicSummary);
   const social = useDashboardData("/api/friends", readFriendsSummary);
   const planner = useDashboardData("/api/planner", readSavedPlans);
@@ -201,12 +206,15 @@ function DashboardOverview({ profile }: { profile: AccountProfile }) {
               <p className="mt-1 text-sm text-[#516f62] sm:text-base">
                 {profile.email}
               </p>
+              {!editingProfile && <button type="button" className={`${secondary} mt-4`} onClick={() => { setProfileNotice(""); setEditingProfile(true); }}>Edit profile</button>}
+              {profileNotice && <p role="status" className="mt-2 text-sm font-semibold text-[#236a3c]">{profileNotice}</p>}
             </div>
             <div className="rounded-xl border border-[#e3ede6] bg-[#f9fcf9] px-5 py-4 text-left md:min-w-[240px]">
               <p className="text-xs font-bold uppercase tracking-wider text-[#698578]">Field of Study</p>
               <p className="mt-1 text-lg font-bold">{displayMajor}</p>
             </div>
           </div>
+          {editingProfile && <EditProfileForm profile={profile} onCancel={() => setEditingProfile(false)} onSaved={(updated) => { setProfile(updated); setEditingProfile(false); setProfileNotice("Profile updated."); }} />}
         </section>
 
         <section aria-label="Academic summary" className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -250,7 +258,9 @@ function DashboardOverview({ profile }: { profile: AccountProfile }) {
               <ul className="mt-5 divide-y divide-[#e5eee7]">
                 {social.state.data.friends.slice(0, previewLimit).map((friend) => (
                   <li key={friend.id} className="py-4">
-                    <p className="break-words font-bold">{friend.name}</p>
+                    <Link href={`/friends/${encodeURIComponent(friendRouteKey(friend))}`} className="group flex items-center justify-between gap-3 rounded-lg font-bold text-[#236a3c] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]">
+                      <span className="min-w-0 break-words">{friend.name}</span><span aria-hidden="true">→</span>
+                    </Link>
                     <p className="mt-1 break-words text-sm text-[#516f62]">{friend.major}</p>
                   </li>
                 ))}
@@ -324,5 +334,52 @@ function DashboardOverview({ profile }: { profile: AccountProfile }) {
         </section>
       </div>
     </main>
+  );
+}
+
+function EditProfileForm({ profile, onCancel, onSaved }: { profile: AccountProfile; onCancel: () => void; onSaved: (profile: AccountProfile) => void }) {
+  const [fullName, setFullName] = useState(profile.fullName ?? "");
+  const [major, setMajor] = useState(profile.major ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const field = "mt-2 block w-full rounded-lg border border-[#b7cdbd] bg-white px-3 py-2.5 text-[#102e25] focus-visible:outline-2 focus-visible:outline-[#21833c]";
+
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      const response = await fetch("/api/auth/profile", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fullName, major }) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(typeof body.error === "string" ? body.error : "Unable to save your profile.");
+      const updated = readProfile(body);
+      if (!updated) throw new Error("Unable to read the updated profile.");
+      onSaved(updated);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to save your profile.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={(event) => void save(event)} aria-label="Edit profile" className="border-t border-[#dce9df] bg-[#f9fcf9] px-6 py-6 sm:px-9 lg:px-11">
+      <h3 className="text-lg font-extrabold">Edit profile</h3>
+      <p className="mt-1 text-sm text-[#516f62]">Your email, friend code, and existing friendships will stay the same.</p>
+      <fieldset disabled={saving} className="mt-4 grid gap-4 sm:grid-cols-2 disabled:opacity-60">
+        <label className="min-w-0 text-sm font-semibold">Display name<input className={field} value={fullName} onChange={(event) => setFullName(event.target.value)} minLength={2} maxLength={100} required autoComplete="name" /></label>
+        <label className="min-w-0 text-sm font-semibold">Major<select className={field} value={major} onChange={(event) => setMajor(event.target.value)} required>
+          <option value="" disabled>Select your major</option>
+          {major && !MAJORS.includes(major) && <option value={major} disabled>{major} (choose an updated major)</option>}
+          {MAJORS.map((option) => <option key={option} value={option}>{option}</option>)}
+        </select></label>
+      </fieldset>
+      {error && <p role="alert" className="mt-3 text-sm text-red-800">{error}</p>}
+      <div className="mt-4 flex flex-wrap gap-3">
+        <button type="submit" className={`${primary} disabled:opacity-50`} disabled={saving || !MAJORS.includes(major)}>{saving ? "Saving…" : "Save changes"}</button>
+        <button type="button" className={`${secondary} disabled:opacity-50`} disabled={saving} onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
   );
 }

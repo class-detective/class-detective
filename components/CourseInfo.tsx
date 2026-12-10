@@ -10,6 +10,7 @@ import useEligibilityHistory, { type EligibilityHistoryState } from "@/component
 import CourseEligibility from "@/components/CourseEligibility";
 import EligibilityIndicator from "@/components/EligibilityIndicator";
 import EligibilityExplanation from "@/components/EligibilityExplanation";
+import CourseFriends from "@/components/CourseFriends";
 import CourseRequirements from "@/components/CourseRequirements";
 import { evaluateCourseEligibility } from "@/lib/eligibilityService";
 import { courseHref, courseTermLabel, courseTermOptions, defaultCourseTerm, parseCourseKey, splitDescription } from "@/lib/courseInfo";
@@ -243,6 +244,8 @@ function CourseDetails({
           />
         </Card>
       </div>
+
+      {historyState.status === "signed_in" && campusCode === "MAN" && /^\d{4}(?:10|30|40)$/.test(termCode) && /^[A-Z]{2,5}$/.test(course.subject) && <CourseFriends key={`${course.subject}:${course.courseNumber}:${termCode}`} subject={course.subject} courseNumber={course.courseNumber} termCode={termCode} semesterLabel={semesterLabel} />}
 
       <section aria-labelledby="sections-title" className="mt-8">
         <h2

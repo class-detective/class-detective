@@ -7,6 +7,9 @@ const transcriptCourse = (courseNumber: string, grade: string | null, status: 'c
 const transcript = (...courses: ReturnType<typeof transcriptCourse>[]) => ({ sourceType: 'csv', transcript: { schemaVersion: '1.0', courses } });
 
 test('friends see only the classes they are both eligible for, after both opt in (#65)', async ({ page, playwright, baseURL, student, createStudent }) => {
+  let subjectsUnavailable = false;
+  await page.route(/\/api\/subjects\?/, (route) => subjectsUnavailable ? route.fulfill({ status: 500, json: { error: 'Unavailable' } }) : route.fulfill({ json: ['ICS', 'MATH'] }));
+  await page.route('**/api/planner/terms', (route) => route.fulfill({ json: { terms: ['202730', '202710'], complete: true } }));
   const friendSession = await playwright.request.newContext({ baseURL });
   const strangerSession = await playwright.request.newContext({ baseURL });
   try {
@@ -44,6 +47,7 @@ test('friends see only the classes they are both eligible for, after both opt in
     // Without saved transcripts, the section says what is missing.
     await page.reload();
     await expect(section.getByText(/both sharing eligibility/)).toBeVisible();
+    await expect(section.getByRole('combobox', { name: 'Subject' })).toHaveValue('ICS');
     await section.getByRole('button', { name: 'Find classes' }).click();
     await expect(section.getByText(/Neither of you has saved a transcript yet/)).toBeVisible();
 
@@ -60,6 +64,23 @@ test('friends see only the classes they are both eligible for, after both opt in
     await expect(resultLink).toHaveAttribute('href', new RegExp(`^/courses/ICS-101\\?termCode=${selectedTerm}&campusCode=MAN&semester=`));
     await expect(results.getByRole('link', { name: /ICS 211/ })).toContainText('After current courses');
     for (const hidden of ['ICS 111', 'ICS 311', 'ICS 499']) await expect(results.getByText(hidden, { exact: true })).toHaveCount(0);
+
+    await section.getByRole('button', { name: 'Clear results' }).click();
+    await expect(results).toHaveCount(0);
+    await section.getByRole('button', { name: 'Find classes' }).click();
+    await expect(results).toBeVisible();
+    await section.getByLabel('Subject', { exact: true }).selectOption('MATH');
+    await expect(results).toHaveCount(0);
+    await section.getByLabel('Subject', { exact: true }).selectOption('ICS');
+    await section.getByRole('button', { name: 'Find classes' }).click();
+    await expect(results).toBeVisible();
+    subjectsUnavailable = true;
+    await section.getByLabel('Term', { exact: true }).selectOption(selectedTerm === '202730' ? '202710' : '202730');
+    await expect(results).toHaveCount(0);
+    await expect(section.getByRole('textbox', { name: 'Subject', exact: true })).toBeVisible();
+    subjectsUnavailable = false;
+    await section.getByRole('button', { name: 'retry', exact: true }).click();
+    await expect(section.getByRole('combobox', { name: 'Subject', exact: true })).toHaveValue('ICS');
 
     // The response contains only matching courses, never grades or course history.
     const body = await (await page.request.get(search)).json();

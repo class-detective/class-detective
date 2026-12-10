@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { PlannedCourse, SemesterPlan, Term } from "./types";
-import { conflicts, fetchCourses, hasUnknownMeetings, isAsynchronous, schedule, termCode, fallbackPublication, fetchPublishedTerms, latestReferenceTerm, courseCanBeSelected, upsertCourse, normalizePlannedCourseCodes } from "./courseData";
+import { conflicts, fetchCourses, hasUnknownMeetings, isAsynchronous, schedule, termCode, fallbackPublication, fetchPublishedTerms, latestReferenceTerm, termLabel, courseCanBeSelected, upsertCourse, normalizePlannedCourseCodes } from "./courseData";
 import type { CourseResult, CourseSearchResult, PublicationInfo } from "./courseData";
 import { checkSavedCourse } from "./savedCourseValidation";
 import CachedCourseNotice from "@/components/CachedCourseNotice";
@@ -18,7 +18,8 @@ import { assignCourseColors, getCourseColorIndex, isCourseColorIndex } from "./c
 
 import { getPlanValidationError, isSemesterPlanList, MAX_COURSES_PER_SEMESTER, MAX_SEMESTERS } from "./planValidation";
 import { useUnsavedChangesWarning } from "@/components/NavigationGuard";
-import { plannedCourseHref, normalizeCourseNumber } from "@/lib/courseInfo";
+import { plannedCourseHref } from "@/lib/courseInfo";
+import { fetchPlannerSubjects, matchingPlannerSections, plannerSearch } from "./courseSearch";
 
 const terms: Term[] = ["Spring", "Summer", "Fall"];
 const maxAutomaticSaveRetries = 3;
@@ -50,14 +51,6 @@ function sumCredits(courses: PlannedCourse[]) {
 
 function formatCredits(credits: number) {
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 }).format(credits);
-}
-
-function parseSearch(value: string) {
-  const normalized = value.trim().toUpperCase();
-  if (normalized.length < 2) return null;
-  const compact = /^([A-Z]{1,10})(\d+[A-Z0-9]*)$/.exec(normalized);
-  const match = compact ?? /^([A-Z][A-Z0-9]{0,9})(?:\s+(\d+[A-Z0-9]*))?$/.exec(normalized);
-  return match ? { subject: match[1], number: match[2] ? normalizeCourseNumber(match[2]) : undefined } : null;
 }
 
 function validateSemesterYear(term: Term, value: string, now = new Date()): string {
@@ -190,8 +183,10 @@ type SemesterCardProps = {
 function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemoveSemester, onChangeColor }: SemesterCardProps) {
   const [error, setError] = useState("");
   const [selectionError, setSelectionError] = useState("");
-  const [searchInput, setSearchInput] = useState({ value: "", expand: false });
+  const [searchInput, setSearchInput] = useState({ subject: "", value: "", expand: false, browseAll: false });
   const searchVersion = useRef(0);
+  const [departmentList, setDepartmentList] = useState<{ term: string; codes: string[]; cachedAt: string | null; failed: boolean } | null>(null);
+  const [departmentAttempt, setDepartmentAttempt] = useState(0);
   const [results, setResults] = useState<CourseResult[]>([]);
   const [searched, setSearched] = useState(false);
   const [cachedAt, setCachedAt] = useState<string | null>(null);
@@ -266,9 +261,25 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
 
   const referenceTerm = latestReferenceTerm(publicationInfo);
 
-  function updateSearch(value: string, expand = false) {
+  const sourceTerm = published ? targetTerm : referenceTerm;
+  const currentDepartments = departmentList?.term === sourceTerm ? departmentList : null;
+  const departmentFailed = currentDepartments?.failed === true;
+  const departmentOptions = [...new Set([...(currentDepartments?.codes ?? []), ...(searchInput.subject ? [searchInput.subject] : [])])].sort();
+
+  useEffect(() => {
+    if (checking) return;
+    let active = true;
+    void fetchPlannerSubjects(sourceTerm).then((data) => {
+      if (active) setDepartmentList({ term: sourceTerm, ...data, failed: false });
+    }).catch(() => {
+      if (active) setDepartmentList({ term: sourceTerm, codes: [], cachedAt: null, failed: true });
+    });
+    return () => { active = false; };
+  }, [checking, sourceTerm, departmentAttempt]);
+
+  function updateSearch(value: string, expand = false, subject = searchInput.subject, browseAll = false) {
     searchVersion.current += 1;
-    setSearchInput({ value, expand });
+    setSearchInput({ subject, value, expand, browseAll });
     setResults([]);
     setCachedAt(null);
     setSearchCompleteLive(false);
@@ -276,12 +287,12 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
     setSearched(false);
     setError("");
     setSelectionError("");
-    setLoading(parseSearch(value) !== null);
+    setLoading((browseAll || Boolean(value.trim())) && plannerSearch(subject, value, expand) !== null);
   }
 
   useEffect(() => {
-    const match = parseSearch(searchInput.value);
-    if (checking || !match) return;
+    const match = plannerSearch(searchInput.subject, searchInput.value, searchInput.expand);
+    if (checking || !match || (!searchInput.browseAll && !searchInput.value.trim())) return;
 
     const version = searchVersion.current;
     let active = true;
@@ -297,12 +308,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
         const response = await fetchCourses(sourceTerm, subject, searchInput.expand);
         const { courses, cachedAt, completeLive } = response;
         if (!isCurrent()) return;
-        const matching = courses.filter((course) => {
-          if (!course.code.startsWith(`${subject} `)) return false;
-          if (!number) return true;
-          const code = `${subject} ${number}`;
-          return searchInput.expand ? course.code === code : course.code.startsWith(code);
-        });
+        const matching = matchingPlannerSections(courses, match);
         setResultMode(mode);
         setResults(matching);
         setCachedAt(cachedAt);
@@ -335,7 +341,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
     const message = onAddCourse(candidate, replacing);
     setSelectionError(message);
     if (!message) {
-      if (replacing) updateSearch("");
+      if (replacing) updateSearch("", false, "");
       setValidationAttempt((attempt) => attempt + 1);
     }
   }
@@ -354,7 +360,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
   }
 
   function chooseSection(code: string) {
-    if (published && !checking) updateSearch(code, true);
+    if (published && !checking) updateSearch(code, true, code.split(" ")[0]);
   }
 
   return (
@@ -466,15 +472,35 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
 
         <div className="mt-5 rounded-xl border border-[#e3ede6] bg-[#f9fcf9] p-4">
           <h3 className="mb-3 text-sm font-bold">Find a course</h3>
-          <label className="block text-sm font-semibold text-[#516f62]">
-            Subject or course code
-            <input type="search" value={searchInput.value} onChange={(event) => updateSearch(event.target.value)} disabled={checking} placeholder="Search courses..." maxLength={40} className={`${inputClass} mt-1`} />
-          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {departmentFailed ? (
+              <label className="block min-w-0 text-sm font-semibold text-[#516f62]">
+                Department code
+                <input value={searchInput.subject} onChange={(event) => updateSearch(searchInput.value, false, event.target.value.toUpperCase())} disabled={checking} maxLength={10} placeholder="e.g. ICS" className={`${inputClass} mt-1`} />
+              </label>
+            ) : (
+              <label className="block min-w-0 text-sm font-semibold text-[#516f62]">
+                Department
+                <select value={searchInput.subject} onChange={(event) => updateSearch(searchInput.subject ? "" : searchInput.value, false, event.target.value)} disabled={checking || !currentDepartments} className={`${inputClass} mt-1`}>
+                  <option value="">{checking || !currentDepartments ? "Loading departments…" : "Select a department"}</option>
+                  {departmentOptions.map((code) => <option key={code} value={code}>{code}</option>)}
+                </select>
+              </label>
+            )}
+            <label className="block min-w-0 text-sm font-semibold text-[#516f62]">
+              Course number or title
+              <input type="search" value={searchInput.value} onChange={(event) => updateSearch(event.target.value)} disabled={checking} placeholder="Search courses..." maxLength={100} className={`${inputClass} mt-1`} />
+            </label>
+          </div>
+          {!checking && searchInput.subject && !searchInput.value.trim() && !searchInput.browseAll && <button type="button" disabled={!plannerSearch(searchInput.subject, "")} onClick={() => updateSearch("", false, searchInput.subject, true)} className="mt-2 min-h-10 text-xs font-semibold text-[#236a3c] underline underline-offset-2 disabled:opacity-50">Browse all courses in department</button>}
+          {departmentFailed && <p className="mt-2 text-xs text-[#80590d]">Departments could not be loaded. Enter a department code manually or <button type="button" className="font-semibold underline" onClick={() => { setDepartmentList(null); setDepartmentAttempt((attempt) => attempt + 1); }}>retry loading departments</button>.</p>}
+          {currentDepartments?.cachedAt && <CachedCourseNotice cachedAt={currentDepartments.cachedAt} subjectList className="mt-3" />}
+          {!published && !checking && <p className="mt-2 text-xs text-[#516f62]">Departments and courses are based on {termLabel(referenceTerm)} reference offerings.</p>}
           {atCourseLimit && <p className="mt-2 text-sm text-[#79663f]">A semester can contain up to {MAX_COURSES_PER_SEMESTER} courses. Remove a course to add another.</p>}
           {selectionError && <div role="alert" className="mt-2 flex items-center gap-2 text-sm text-[#a33d3d]"><DismissNotification onDismiss={() => setSelectionError("")} label="Dismiss course validation message" /><span>{selectionError}</span></div>}
           {(checking || loading) && <p role="status" className="mt-2 text-sm text-[#516f62]">{checking ? "Checking schedule..." : "Searching..."}</p>}
-          {!checking && !loading && searchInput.value.trim().length >= 2 && !parseSearch(searchInput.value) && <p className="mt-2 text-xs text-[#516f62]">Enter a subject or course code, such as ICS or ICS 314.</p>}
-          {error && <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-[#a33d3d]"><p role="alert">{error}</p><button type="button" onClick={() => updateSearch(searchInput.value, searchInput.expand)} className="font-semibold underline underline-offset-2">Retry</button></div>}
+          {!checking && !searchInput.subject && !plannerSearch("", searchInput.value) && <p className="mt-2 text-xs text-[#516f62]">Select a department to search by number or title, or enter a full course code such as ICS 314.</p>}
+          {error && <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-[#a33d3d]"><p role="alert">{error}</p><button type="button" onClick={() => updateSearch(searchInput.value, searchInput.expand, searchInput.subject, searchInput.browseAll)} className="font-semibold underline underline-offset-2">Retry</button></div>}
           {searched && !loading && !error && cachedAt && <CachedCourseNotice cachedAt={cachedAt} className="mt-3" />}
           {searched && searchInput.expand && resultMode === "published" && !searchCompleteLive && semester.courses.some((course) => course.status === "scheduled" && course.code === searchInput.value) && <p role="status" className="mt-3 text-sm text-[#79663f]">Live, complete course data is required to replace a saved section. Try again when current data is available.</p>}
           {searched && results.length === 0 && <p role="status" className="mt-3 text-sm text-[#516f62]">{resultMode === "reference" ? "No matching courses found in the reference schedule." : searchCompleteLive ? "No matching sections returned for this published semester." : "No matching sections could be confirmed with the available data."}</p>}

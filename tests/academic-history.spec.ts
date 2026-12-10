@@ -21,13 +21,15 @@ test('academic history is available from the dashboard with an empty state', asy
   const dashboard = new DashboardPage(page);
   await dashboard.goto();
   await dashboard.verifyProfile(signedIn);
-  await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Academic History', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Academic History', exact: true })).toHaveAttribute('href', '/academic-history');
   await page.getByRole('link', { name: 'View Academic History', exact: true }).click();
   await expect(page).toHaveURL(/\/academic-history$/);
   await expect(page.getByRole('heading', { name: 'Academic History', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'No transcript saved yet' })).toBeVisible();
   await page.getByRole('link', { name: 'Upload transcript', exact: true }).click();
   await new UploadPage(page).verifyAvailable();
+  await page.getByRole('link', { name: /View Academic History/ }).click();
+  await expect(page).toHaveURL(/\/academic-history$/);
 });
 
 test('academic history displays saved courses by semester and reflects transcript removal', async ({ page, signedIn }) => {
