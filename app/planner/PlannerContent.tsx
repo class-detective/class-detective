@@ -20,6 +20,8 @@ import { getPlanValidationError, isSemesterPlanList, MAX_COURSES_PER_SEMESTER, M
 import { useUnsavedChangesWarning } from "@/components/NavigationGuard";
 import { plannedCourseHref } from "@/lib/courseInfo";
 import { fetchPlannerSubjects, matchingPlannerSections, plannerSearch } from "./courseSearch";
+import DepartmentPicker from "./DepartmentPicker";
+import type { PlannerTarget } from "@/lib/plannerNavigation";
 
 const terms: Term[] = ["Spring", "Summer", "Fall"];
 const maxAutomaticSaveRetries = 3;
@@ -173,6 +175,7 @@ function RemovalDialog({ request, onCancel, onConfirm }: { request: RemovalReque
 
 type SemesterCardProps = {
   semester: SemesterPlan;
+  initialCourse?: string;
   history: EligibilityHistory;
   onAddCourse: (course: PlannedCourse, replaceScheduled?: boolean) => string;
   onRemoveCourse: (code: string) => void;
@@ -180,10 +183,10 @@ type SemesterCardProps = {
   onRemoveSemester: () => void;
 };
 
-function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemoveSemester, onChangeColor }: SemesterCardProps) {
+function SemesterCard({ semester, initialCourse, history, onAddCourse, onRemoveCourse, onRemoveSemester, onChangeColor }: SemesterCardProps) {
   const [error, setError] = useState("");
   const [selectionError, setSelectionError] = useState("");
-  const [searchInput, setSearchInput] = useState({ subject: "", value: "", expand: false, browseAll: false });
+  const [searchInput, setSearchInput] = useState(() => ({ subject: initialCourse?.split(" ")[0] ?? "", value: initialCourse ?? "", expand: false, browseAll: false }));
   const searchVersion = useRef(0);
   const [departmentList, setDepartmentList] = useState<{ term: string; codes: string[]; cachedAt: string | null; failed: boolean } | null>(null);
   const [departmentAttempt, setDepartmentAttempt] = useState(0);
@@ -365,7 +368,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
 
   return (
     <div className={`grid min-w-0 items-start gap-6 ${published ? "lg:col-span-2 lg:grid-cols-2" : ""}`}>
-    <section aria-labelledby={`${key}-title`} className="min-w-0 overflow-hidden rounded-[24px] border border-[#dce9df] bg-white shadow-[0_12px_30px_rgba(22,62,43,0.06)]">
+    <section id={`semester-${key}`} aria-labelledby={`${key}-title`} className="min-w-0 overflow-hidden rounded-[24px] border border-[#dce9df] bg-white shadow-[0_12px_30px_rgba(22,62,43,0.06)]">
       <div className={`h-2 ${hasProvisional || !published ? "bg-[#b9a16d]" : "bg-[#0a2d26]"}`} />
       <div className="p-6 sm:p-7">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -472,20 +475,14 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
 
         <div className="mt-5 rounded-xl border border-[#e3ede6] bg-[#f9fcf9] p-4">
           <h3 className="mb-3 text-sm font-bold">Find a course</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid items-start gap-3 sm:grid-cols-2">
             {departmentFailed ? (
               <label className="block min-w-0 text-sm font-semibold text-[#516f62]">
                 Department code
                 <input value={searchInput.subject} onChange={(event) => updateSearch(searchInput.value, false, event.target.value.toUpperCase())} disabled={checking} maxLength={10} placeholder="e.g. ICS" className={`${inputClass} mt-1`} />
               </label>
             ) : (
-              <label className="block min-w-0 text-sm font-semibold text-[#516f62]">
-                Department
-                <select value={searchInput.subject} onChange={(event) => updateSearch(searchInput.subject ? "" : searchInput.value, false, event.target.value)} disabled={checking || !currentDepartments} className={`${inputClass} mt-1`}>
-                  <option value="">{checking || !currentDepartments ? "Loading departments…" : "Select a department"}</option>
-                  {departmentOptions.map((code) => <option key={code} value={code}>{code}</option>)}
-                </select>
-              </label>
+              <DepartmentPicker key={sourceTerm} value={searchInput.subject} options={departmentOptions} disabled={checking || !currentDepartments} onChange={(subject) => updateSearch(searchInput.subject ? "" : searchInput.value, false, subject)} fieldClass={inputClass} />
             )}
             <label className="block min-w-0 text-sm font-semibold text-[#516f62]">
               Course number or title
@@ -601,7 +598,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
   );
 }
 
-export default function PlannerContent() {
+export default function PlannerContent({ target = null }: { target?: PlannerTarget | null }) {
   const historyState = useEligibilityHistory();
   const history = historyState.status === "signed_in" ? historyState.history : unavailableHistory;
   const [semesters, setSemesters] = useState<SemesterPlan[]>([]);
@@ -618,8 +615,18 @@ export default function PlannerContent() {
   const saveRetriesRef = useRef({ snapshot: "", count: 0 });
   const [undo, setUndo] = useState<{ plan: SemesterPlan[]; label: string } | null>(null);
   const [pendingRemoval, setPendingRemoval] = useState<RemovalRequest | null>(null);
-  const [term, setTerm] = useState<Term>("Spring");
-  const [year, setYear] = useState("");
+  const [term, setTerm] = useState<Term>(target?.term ?? "Spring");
+  const [year, setYear] = useState(target ? String(target.year) : "");
+  const targetKey = target ? semesterKey(target) : null;
+  const hasTarget = targetKey !== null && semesters.some((item) => semesterKey(item) === targetKey);
+  const scrolledTarget = useRef<string | null>(null);
+  useEffect(() => {
+    if (!planReady || !targetKey) return;
+    const id = hasTarget ? `semester-${targetKey}` : "add-semester-title";
+    if (scrolledTarget.current === id) return;
+    scrolledTarget.current = id;
+    document.getElementById(id)?.scrollIntoView({ block: "start" });
+  }, [planReady, targetKey, hasTarget]);
   const [error, setError] = useState("");
   const [planEditError, setPlanEditError] = useState("");
   const totalCourses = semesters.reduce((total, semester) => total + semester.courses.length, 0);
@@ -859,6 +866,7 @@ export default function PlannerContent() {
 
         <section aria-labelledby="add-semester-title" className="mt-7 rounded-[24px] border border-[#dce9df] bg-white p-6 shadow-[0_12px_30px_rgba(22,62,43,0.06)] sm:p-8">
           <h2 id="add-semester-title" className="text-2xl font-extrabold tracking-tight">Add a Semester</h2>
+          {target && !hasTarget && <p className="mt-3 text-sm text-[#516f62]">Add {target.term} {target.year}{target.course ? ` to search for ${target.course}` : " to open this plan"}. Nothing is added until you confirm.</p>}
           <div className="mt-3 h-1 w-14 rounded-full bg-[#64b66a]" aria-hidden="true" />
           <form noValidate onSubmit={addSemester} className="mt-5 flex flex-wrap items-end gap-4">
             <label className="min-w-[140px] flex-1 text-sm font-semibold text-[#516f62] sm:max-w-[240px]">
@@ -933,6 +941,7 @@ export default function PlannerContent() {
                 <SemesterCard
                   key={key}
                   semester={semester}
+                  initialCourse={key === targetKey ? target?.course : undefined}
                   history={history}
                   onAddCourse={(course, replaceScheduled) => addCourse(key, course, replaceScheduled)}
                   onChangeColor={(code, colorIndex) => changeCourseColor(key, code, colorIndex)}

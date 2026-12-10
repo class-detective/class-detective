@@ -172,7 +172,7 @@ test('PostgreSQL shares individual semester plans only with accepted friends and
     await expect(page.getByText('Not shared with you.', { exact: true })).toBeVisible();
     await expect(page.getByText('PRIVATE 202')).toHaveCount(0);
 
-    await page.getByLabel('Your semester plan', { exact: true }).selectOption('Fall 2027');
+    await page.getByLabel('Semester to share', { exact: true }).selectOption('Fall 2027');
     await page.getByRole('button', { name: 'Share plan', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Share plan', exact: true }).click();
     await expect(page.getByText('Your Fall 2027 plan is now shared with Playwright.', { exact: true })).toBeVisible();
@@ -215,7 +215,7 @@ test('PostgreSQL shares individual semester plans only with accepted friends and
     await expect(page.getByText('Not shared with you.', { exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: /Course details for SHARED 201/ })).toHaveCount(0);
 
-    await page.getByLabel('Your semester plan', { exact: true }).selectOption('Fall 2027');
+    await page.getByLabel('Semester to share', { exact: true }).selectOption('Fall 2027');
     await page.getByRole('button', { name: 'Stop sharing', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Stop sharing', exact: true }).click();
     await expect(page.getByText('Sharing stopped for Fall 2027.', { exact: true })).toBeVisible();
@@ -227,7 +227,7 @@ test('PostgreSQL shares individual semester plans only with accepted friends and
       [[firstAccount.id, secondAccount.id].sort().join(':')],
     )).rowCount).toBe(0);
 
-    await page.getByLabel('Your semester plan', { exact: true }).selectOption('Fall 2027');
+    await page.getByLabel('Semester to share', { exact: true }).selectOption('Fall 2027');
     await page.getByRole('button', { name: 'Share plan', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Share plan', exact: true }).click();
     await expect(page.getByText('Your Fall 2027 plan is now shared with Playwright.', { exact: true })).toBeVisible();

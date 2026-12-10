@@ -2,20 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { RMP_CAMPUSES } from "@/lib/rmpCampuses";
-
-type ProfessorRating = {
-  name: string;
-  rating: number | null;
-  numRatings: number | null;
-  profileUrl: string;
-};
+import { fetchInstructorRatings, type ProfessorRating } from "@/lib/instructorRatingRequests";
 
 export default function InstructorRatings({
   names,
   campusCode,
+  emailByName,
 }: {
   names: string[];
   campusCode: string;
+  emailByName?: Record<string, string>;
 }) {
   const namesKey = [...new Set(names.map((name) => name.trim()).filter(Boolean))].join("\0");
   const requestKey = `${campusCode}\u0001${namesKey}`;
@@ -28,34 +24,26 @@ export default function InstructorRatings({
   useEffect(() => {
     if (!namesKey) return;
 
-    const controller = new AbortController();
+    let active = true;
     const instructorNames = namesKey.split("\0");
 
     async function loadRatings() {
       try {
-        const response = await fetch("/api/rmp/ratings", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ campusCode, instructors: instructorNames }),
-          signal: controller.signal,
-        });
-        if (!response.ok) throw new Error("Rating lookup failed.");
-
-        const result = await response.json() as { ratings?: ProfessorRating[] };
-        if (!Array.isArray(result.ratings)) throw new Error("Unexpected rating response.");
+        const ratings = await fetchInstructorRatings(campusCode, instructorNames);
+        if (!active) return;
         setResult({
           key: requestKey,
-          ratings: Object.fromEntries(result.ratings.map((rating) => [rating.name, rating])),
+          ratings: Object.fromEntries(ratings.map((rating) => [rating.name, rating])),
           failed: false,
         });
-      } catch (error) {
-        if (error instanceof Error && error.name === "AbortError") return;
+      } catch {
+        if (!active) return;
         setResult({ key: requestKey, ratings: {}, failed: true });
       }
     }
 
     void loadRatings();
-    return () => controller.abort();
+    return () => { active = false; };
   }, [campusCode, namesKey, requestKey]);
 
   const campus = RMP_CAMPUSES.find((item) => item.code === campusCode);
@@ -74,7 +62,7 @@ export default function InstructorRatings({
           ? `Rating ${rating.rating.toFixed(1)} out of 5`
           : lookupState === "failed" ? "Rating unavailable" : "No rating available";
         return (
-          <span key={`${name}-${index}`} className="inline-flex items-baseline gap-1">
+          <span key={`${name}-${index}`} className="inline-flex max-w-full flex-wrap items-baseline gap-x-1 gap-y-0.5">
             {index > 0 && ", "}
             <a
               href={rating?.profileUrl ?? searchUrl}
@@ -82,7 +70,7 @@ export default function InstructorRatings({
               rel="noopener noreferrer"
               title={`View ${name} on Rate My Professors`}
               aria-label={`${name}, view on Rate My Professors`}
-              className="text-inherit underline decoration-dotted underline-offset-2 hover:text-[#236a3c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#236a3c]"
+              className="min-w-0 break-words text-inherit underline decoration-dotted underline-offset-2 hover:text-[#236a3c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#236a3c]"
             >
               {name}
             </a>
@@ -100,6 +88,15 @@ export default function InstructorRatings({
                 ? `${rating.rating.toFixed(1)}/5`
                 : lookupState === "loading" ? "…" : lookupState === "failed" ? "Unavailable" : "N/A"}
             </span>
+            {emailByName?.[name] && (
+              <a
+                href={`mailto:${emailByName[name]}`}
+                aria-label={`Email ${name}`}
+                className="text-xs font-medium text-[#278447] hover:underline"
+              >
+                Email
+              </a>
+            )}
           </span>
         );
       })}

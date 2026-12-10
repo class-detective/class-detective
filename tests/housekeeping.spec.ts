@@ -19,7 +19,29 @@ test('profile editing validates changes and preserves account identity', async (
     const form = page.getByRole('form', { name: 'Edit profile' });
     await expect(form.getByLabel('Display name')).toHaveValue(signedIn.fullName);
     await form.getByLabel('Display name').fill('  Updated   Student  ');
-    await form.getByLabel('Major', { exact: true }).selectOption('Mathematics');
+    const majorPicker = form.getByRole('button', { name: 'Major', exact: true });
+    await expect(majorPicker).toHaveText(signedIn.major);
+    await majorPicker.click();
+    const search = form.getByRole('searchbox', { name: 'Search majors' });
+    await expect(search).toBeFocused();
+    await search.fill('nonexistent major');
+    await expect(form.getByText('No majors found.')).toBeVisible();
+    await search.press('Enter');
+    await expect(form).toBeVisible();
+    await search.press('Escape');
+    await expect(majorPicker).toBeFocused();
+    await expect(majorPicker).toHaveText(signedIn.major);
+    await majorPicker.click();
+    await search.fill('computer');
+    await form.getByLabel('Display name').click();
+    await expect(search).toHaveCount(0);
+    await expect(majorPicker).toHaveText(signedIn.major);
+    await majorPicker.click();
+    await search.fill('  mAtHeM  ');
+    await expect(form.getByRole('button', { name: 'Computer Science', exact: true })).toHaveCount(0);
+    await form.getByRole('button', { name: 'Mathematics', exact: true }).click();
+    await expect(majorPicker).toHaveText('Mathematics');
+    await expect(search).toHaveCount(0);
     await form.getByRole('button', { name: 'Save changes' }).click();
     await expect(page.getByRole('heading', { name: 'Updated Student', exact: true })).toBeVisible();
     await expect(page.getByText('Profile updated.', { exact: true })).toBeVisible();
@@ -31,8 +53,13 @@ test('profile editing validates changes and preserves account identity', async (
     await expect(page.getByText('Mathematics', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Edit profile' }).click();
     await form.getByLabel('Display name').fill('Discard me');
+    await majorPicker.click();
+    await search.fill('computer engineering');
+    await search.press('Enter');
+    await expect(majorPicker).toHaveText('Computer Engineering');
     await form.getByRole('button', { name: 'Cancel' }).click();
     await expect(page.getByRole('heading', { name: 'Updated Student', exact: true })).toBeVisible();
+    await expect(page.getByText('Mathematics', { exact: true })).toBeVisible();
   } finally { await guest.dispose(); }
 });
 

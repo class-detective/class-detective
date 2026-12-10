@@ -17,7 +17,7 @@ try {
 after(() => rmSync(out, { recursive: true, force: true }));
 const load = async file => (await import(pathToFileURL(join(out, file)).href)).default;
 const { isAcademicTranscript, toAcademicTranscript, transcriptFileName, MAX_TRANSCRIPT_COURSES } = await load("lib/transcriptValidation.js");
-const { groupCourses, filterCourses, summarizeCourses } = await load("app/academic-history/historyData.js");
+const { academicCourseHref, groupCourses, filterCourses, summarizeCourses } = await load("app/academic-history/historyData.js");
 const { readAcademicSummary, readFriendsSummary, readSavedPlans } = await load("app/dashboard/dashboardData.js");
 const { isSemesterPlanList, getPlanValidationError, MAX_SEMESTERS, MAX_COURSES_PER_SEMESTER } = await load("app/planner/planValidation.js");
 
@@ -88,4 +88,12 @@ test("dashboard orders saved plans chronologically without mutating the response
   assert.deepEqual(readSavedPlans({ semesters }).map(plan => [plan.term, plan.year]), [["Summer", 2026], ["Spring", 2027], ["Fall", 2027]]);
   assert.equal(semesters[0].term, "Fall");
   assert.throws(() => readSavedPlans({ semesters: [semester({ year: 1999 })] }), /Invalid planner response/);
+});
+
+test("academic history links valid catalog codes without assuming a historical offering or transfer equivalence", () => {
+  assert.equal(academicCourseHref(course()), "/courses/ICS-211");
+  assert.equal(academicCourseHref(course({ term: "Fall 2020", subject: " ics ", courseNumber: "111L0" })), "/courses/ICS-111L");
+  assert.equal(academicCourseHref(course({ level: " Transfer " })), null);
+  assert.equal(academicCourseHref(course({ courseNumber: "not-a-course" })), null);
+  assert.equal(academicCourseHref(course({ subject: "%ZZ" })), null);
 });

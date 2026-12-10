@@ -11,6 +11,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 after(() => rmSync(out, { recursive: true, force: true }));
 execFileSync(process.execPath, [fileURLToPath(import.meta.resolve("typescript/bin/tsc")), "--strict", "--skipLibCheck", "--target", "ES2022", "--module", "commonjs", "--lib", "ES2022,DOM", "--rootDir", root, "--outDir", out, join(root, "lib/courseBrowseState.ts")], { stdio: "inherit" });
 const {
+  COURSE_BROWSE_CAMPUSES,
+  courseCampusName,
   DEFAULT_COURSE_BROWSE_STATE,
   COURSE_BROWSE_STORAGE_KEY,
   parseCourseBrowseState,
@@ -21,6 +23,17 @@ const {
   readSavedCourseBrowseState,
   rememberCourseBrowseContext,
 } = (await import(pathToFileURL(join(out, "lib/courseBrowseState.js")).href)).default;
+
+test("catalog campus labels are readable and cover every supported campus code", () => {
+  assert.equal(courseCampusName("MAN"), "UH Mānoa");
+  assert.equal(courseCampusName("HIL"), "UH Hilo");
+  assert.equal(courseCampusName(" man "), "UH Mānoa");
+  assert.equal(courseCampusName("INVALID"), "Unknown campus");
+  for (const campus of COURSE_BROWSE_CAMPUSES) {
+    assert.equal(courseCampusName(campus.code), campus.name);
+    assert.notEqual(campus.name, campus.code);
+  }
+});
 
 function fakeSessionStorage() {
   const items = new Map();

@@ -20,17 +20,22 @@ export const COURSE_BROWSE_SEMESTERS: SemesterOption[] = [
 ];
 
 export const COURSE_BROWSE_CAMPUSES = [
-  { code: "HAW", name: "Hawaii Community College" },
+  { code: "HAW", name: "Hawaiʻi Community College" },
   { code: "HON", name: "Honolulu Community College" },
-  { code: "KAP", name: "Kapiolani Community College" },
-  { code: "KAU", name: "Kauai Community College" },
+  { code: "KAP", name: "Kapiʻolani Community College" },
+  { code: "KAU", name: "Kauaʻi Community College" },
   { code: "LEE", name: "Leeward Community College" },
-  { code: "HIL", name: "University of Hawaii at Hilo" },
-  { code: "MAN", name: "University of Hawaii at Manoa" },
-  { code: "MAU", name: "University of Hawaii Maui College" },
-  { code: "WOA", name: "University of Hawaii - West Oahu" },
+  { code: "HIL", name: "UH Hilo" },
+  { code: "MAN", name: "UH Mānoa" },
+  { code: "MAU", name: "UH Maui College" },
+  { code: "WOA", name: "UH West Oʻahu" },
   { code: "WIN", name: "Windward Community College" },
 ] as const;
+
+/** Human-readable label for a catalog campus; keep codes for API requests. */
+export function courseCampusName(code: string): string {
+  return COURSE_BROWSE_CAMPUSES.find((campus) => campus.code === code.trim().toUpperCase())?.name ?? "Unknown campus";
+}
 
 export const COURSE_BROWSE_DAYS = ["M", "T", "W", "R", "F", "S"] as const;
 

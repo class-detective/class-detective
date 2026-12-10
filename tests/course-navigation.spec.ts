@@ -21,14 +21,14 @@ async function mockTerms(page: Page, springUnavailable = false) {
 test('missing course can be viewed in another semester without losing campus', async ({ page }) => {
   await mockTerms(page);
   await page.goto('/courses/ECE-362?termCode=202730&campusCode=HIL');
-  await expect(page.getByText(/ECE 362 is not listed for Spring 2027/)).toBeVisible();
+  await expect(page.getByText(/ECE 362 is not listed for Spring 2027 at UH Hilo/)).toBeVisible();
   await page.getByLabel('View semester').selectOption('202710');
   await expect(page).toHaveURL(/termCode=202710&campusCode=HIL&semester=Fall\+2026$/);
   await expect(page.getByRole('heading', { level: 1, name: /ECE 362.*Discrete Math/ })).toBeVisible();
   await expect(page.getByRole('link', { name: 'MATH 242', exact: true })).toHaveAttribute('href', '/courses/MATH-242?termCode=202710&campusCode=HIL&semester=Fall+2026');
   await page.goBack();
   await expect(page.getByLabel('View semester')).toHaveValue('202730');
-  await expect(page.getByText(/ECE 362 is not listed for Spring 2027/)).toBeVisible();
+  await expect(page.getByText(/ECE 362 is not listed for Spring 2027 at UH Hilo/)).toBeVisible();
 });
 
 test('reference semester details identify the planned semester', async ({ page }) => {
@@ -38,6 +38,7 @@ test('reference semester details identify the planned semester', async ({ page }
   await expect(page.getByLabel('View semester')).toHaveValue('202710');
   await expect(page.getByRole('heading', { level: 1, name: /ECE 362.*Discrete Math/ })).toBeVisible();
   await expect(page.locator('dd').filter({ hasText: /^Fall 2026$/ })).toBeVisible();
+  await expect(page.locator('dd').filter({ hasText: /^UH Mānoa$/ })).toBeVisible();
 });
 
 test('API failures remain distinct from unlisted courses and allow term changes', async ({ page }) => {

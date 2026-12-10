@@ -2,6 +2,7 @@
 
 import CachedCourseNotice from "@/components/CachedCourseNotice";
 import Link from "next/link";
+import DepartmentPicker from "@/app/planner/DepartmentPicker";
 import { useEffect, useRef, useState } from "react";
 import { courseHref } from "@/lib/courseInfo";
 import { cachedAtFromHeaders } from "@/lib/courseSnapshot";
@@ -26,7 +27,7 @@ async function readError(response: Response, fallback: string) {
 }
 
 /** "Classes you can take together": opt-in eligibility sharing with one friend (#65). */
-export default function SharedEligibility({ friendId, friendName }: { friendId: string; friendName: string }) {
+export default function SharedEligibility({ friendId, friendName, onBusyChange }: { friendId: string; friendName: string; onBusyChange?: (busy: boolean) => void }) {
   const firstName = friendName.split(" ")[0];
   const url = `/api/friends/${encodeURIComponent(friendId)}/eligibility`;
   const [sharing, setSharing] = useState<Sharing | null>(null);
@@ -89,6 +90,7 @@ export default function SharedEligibility({ friendId, friendName }: { friendId: 
   async function toggleSharing() {
     if (!sharing || busy.current) return;
     busy.current = true;
+    onBusyChange?.(true);
     setUpdating(true);
     setError("");
     try {
@@ -100,6 +102,7 @@ export default function SharedEligibility({ friendId, friendName }: { friendId: 
       setError(cause instanceof Error ? cause.message : "Unable to update eligibility sharing.");
     } finally {
       busy.current = false;
+      onBusyChange?.(false);
       setUpdating(false);
     }
   }
@@ -108,10 +111,11 @@ export default function SharedEligibility({ friendId, friendName }: { friendId: 
     event.preventDefault();
     const subjectCode = subject.trim().toUpperCase();
     if (!term || !subjectAvailable || busy.current) {
-      setError("Enter a subject code such as ICS or MATH.");
+      setError("Enter a department code such as ICS or MATH.");
       return;
     }
     busy.current = true;
+    onBusyChange?.(true);
     setSearching(true);
     setResult(null);
     setError("");
@@ -125,6 +129,7 @@ export default function SharedEligibility({ friendId, friendName }: { friendId: 
       setError(cause instanceof Error ? cause.message : "Unable to find classes. Please try again.");
     } finally {
       busy.current = false;
+      onBusyChange?.(false);
       setSearching(false);
     }
   }
@@ -162,28 +167,25 @@ export default function SharedEligibility({ friendId, friendName }: { friendId: 
       </div>
 
       {bothSharing && (
-        <form onSubmit={(event) => void findClasses(event)} className="mt-5 flex flex-wrap items-end gap-3 border-t border-[#e0e9e2] pt-5">
+        <form onSubmit={(event) => void findClasses(event)} className="mt-5 grid items-start gap-3 border-t border-[#e0e9e2] pt-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
           <div className="min-w-0 basis-44">
-            <label className="block text-sm font-semibold" htmlFor="together-term">Term</label>
+            <label className="block text-sm font-semibold" htmlFor="together-term">Semester to search</label>
             <select id="together-term" value={term} disabled={searching || updating || !terms.length} onChange={(event) => { setTerm(event.target.value); setSubjectList(null); setResult(null); setError(""); }} className={field}>
               {terms.map((code) => <option key={code} value={code}>{termLabel(code)}</option>)}
             </select>
           </div>
           <div className="min-w-0 basis-32">
-            <label className="block text-sm font-semibold" htmlFor="together-subject">Subject</label>
             {currentSubjects?.failed ? (
               <>
+                <label className="block text-sm font-semibold" htmlFor="together-subject">Department code</label>
                 <input id="together-subject" value={subject} maxLength={5} disabled={searching || updating} onChange={(event) => { setSubject(event.target.value.toUpperCase()); setResult(null); setError(""); }} className={`${field} uppercase`} />
-                <p className="mt-1 text-xs text-[#516f62]">Subject list unavailable. Enter a code or <button type="button" disabled={searching || updating} onClick={() => { setSubjectList(null); setResult(null); setError(""); setSubjectAttempt((value) => value + 1); }} className="font-semibold underline">retry</button>.</p>
+                <p className="mt-1 text-xs text-[#516f62]">Department list unavailable. Enter a code or <button type="button" disabled={searching || updating} onClick={() => { setSubjectList(null); setResult(null); setError(""); setSubjectAttempt((value) => value + 1); }} className="font-semibold underline">retry</button>.</p>
               </>
             ) : (
-              <select id="together-subject" value={subjectAvailable ? subject : ""} disabled={searching || updating || subjectsLoading || !currentSubjects?.codes.length} onChange={(event) => { setSubject(event.target.value); setResult(null); setError(""); }} className={field}>
-                {!subjectAvailable && <option value="">{subjectsLoading ? "Loading subjects…" : "No subjects available"}</option>}
-                {currentSubjects?.codes.map((code) => <option key={code} value={code}>{code}</option>)}
-              </select>
+              <DepartmentPicker key={term} value={subjectAvailable ? subject : ""} options={currentSubjects?.codes ?? []} disabled={searching || updating || subjectsLoading || !currentSubjects?.codes.length} onChange={(code) => { setSubject(code); setResult(null); setError(""); }} fieldClass={field} />
             )}
           </div>
-          <button type="submit" disabled={searching || updating || !term || !subjectAvailable} className={primary}>{searching ? "Finding classes…" : "Find classes"}</button>
+          <button type="submit" disabled={searching || updating || !term || !subjectAvailable} className={`${primary} sm:mt-6`}>{searching ? "Finding classes…" : "Find classes"}</button>
         </form>
       )}
 

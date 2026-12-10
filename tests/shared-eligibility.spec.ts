@@ -45,9 +45,9 @@ test('friends see only the classes they are both eligible for, after both opt in
     expect(await (await friendSession.post(friendUrl, { data: { share: true } })).json()).toEqual({ sharing: true, friendSharing: true });
 
     // Without saved transcripts, the section says what is missing.
-    await page.reload();
+    await page.getByRole("button", { name: "Refresh shared info" }).click();
     await expect(section.getByText(/both sharing eligibility/)).toBeVisible();
-    await expect(section.getByRole('combobox', { name: 'Subject' })).toHaveValue('ICS');
+    await expect(section.getByRole('button', { name: 'Department', exact: true })).toHaveText('ICS');
     await section.getByRole('button', { name: 'Find classes' }).click();
     await expect(section.getByText(/Neither of you has saved a transcript yet/)).toBeVisible();
 
@@ -59,7 +59,7 @@ test('friends see only the classes they are both eligible for, after both opt in
     const results = section.getByRole('list');
     await expect(section.getByText(/2 ICS classes in .* you can take together/)).toBeVisible();
     await expect(results.getByText('ICS 101', { exact: true })).toBeVisible();
-    const selectedTerm = await section.getByLabel('Term', { exact: true }).inputValue();
+    const selectedTerm = await section.getByLabel('Semester to search', { exact: true }).inputValue();
     const resultLink = results.getByRole('link', { name: /ICS 101/ });
     await expect(resultLink).toHaveAttribute('href', new RegExp(`^/courses/ICS-101\\?termCode=${selectedTerm}&campusCode=MAN&semester=`));
     await expect(results.getByRole('link', { name: /ICS 211/ })).toContainText('After current courses');
@@ -69,18 +69,22 @@ test('friends see only the classes they are both eligible for, after both opt in
     await expect(results).toHaveCount(0);
     await section.getByRole('button', { name: 'Find classes' }).click();
     await expect(results).toBeVisible();
-    await section.getByLabel('Subject', { exact: true }).selectOption('MATH');
+    await section.getByRole('button', { name: 'Department', exact: true }).click();
+    await section.getByRole('searchbox', { name: 'Search departments' }).fill('math');
+    await section.getByRole('button', { name: 'MATH', exact: true }).click();
     await expect(results).toHaveCount(0);
-    await section.getByLabel('Subject', { exact: true }).selectOption('ICS');
+    await section.getByRole('button', { name: 'Department', exact: true }).click();
+    await section.getByRole('searchbox', { name: 'Search departments' }).fill('ics');
+    await section.getByRole('button', { name: 'ICS', exact: true }).click();
     await section.getByRole('button', { name: 'Find classes' }).click();
     await expect(results).toBeVisible();
     subjectsUnavailable = true;
-    await section.getByLabel('Term', { exact: true }).selectOption(selectedTerm === '202730' ? '202710' : '202730');
+    await section.getByLabel('Semester to search', { exact: true }).selectOption(selectedTerm === '202730' ? '202710' : '202730');
     await expect(results).toHaveCount(0);
-    await expect(section.getByRole('textbox', { name: 'Subject', exact: true })).toBeVisible();
+    await expect(section.getByRole('textbox', { name: 'Department code', exact: true })).toBeVisible();
     subjectsUnavailable = false;
     await section.getByRole('button', { name: 'retry', exact: true }).click();
-    await expect(section.getByRole('combobox', { name: 'Subject', exact: true })).toHaveValue('ICS');
+    await expect(section.getByRole('button', { name: 'Department', exact: true })).toHaveText('ICS');
 
     // The response contains only matching courses, never grades or course history.
     const body = await (await page.request.get(search)).json();
@@ -95,6 +99,9 @@ test('friends see only the classes they are both eligible for, after both opt in
     // Either student can stop sharing.
     expect(await (await friendSession.post(friendUrl, { data: { share: false } })).json()).toEqual({ sharing: false, friendSharing: true });
     expect(await (await page.request.get(search)).json()).toMatchObject({ status: 'not_sharing', friendSharing: false });
+    await page.getByRole('button', { name: 'Refresh shared info' }).click();
+    await expect(section.getByText(/hasn't shared their eligibility/)).toBeVisible();
+    await expect(section.getByRole('list')).toHaveCount(0);
 
     // Removing the friend removes sharing; becoming friends again starts private.
     expect((await page.request.post('/api/friends', { data: { action: 'remove', userId: friend.id } })).status()).toBe(200);

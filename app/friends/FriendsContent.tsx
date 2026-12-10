@@ -9,7 +9,7 @@ import { friendRouteKey } from "./[id]/friendPlanService";
 const panel = "rounded-2xl border border-[#d4e2d7] bg-white p-5 shadow-sm sm:p-7";
 const primary = "disabled:cursor-not-allowed disabled:opacity-50 inline-flex items-center justify-center gap-2 rounded-xl bg-[#21833c] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#176c30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]";
 const secondary = "disabled:cursor-not-allowed disabled:opacity-50 inline-flex items-center justify-center gap-2 rounded-xl border border-[#b7cdbd] px-4 py-2.5 text-sm font-semibold text-[#215735] transition hover:bg-[#edf5ee] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]";
-type IconName = "copy" | "search" | "users" | "userPlus" | "trash" | "x" | "lock" | "chevronRight";
+type IconName = "copy" | "search" | "users" | "userPlus" | "trash" | "x" | "lock" | "chevronRight" | "eye" | "eyeOff";
 
 function Icon({ name, className = "h-5 w-5" }: { name: IconName; className?: string }) {
   const paths: Record<IconName, ReactNode> = {
@@ -20,6 +20,8 @@ function Icon({ name, className = "h-5 w-5" }: { name: IconName; className?: str
     trash: <path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/>,
     x: <path d="m6 6 12 12M18 6 6 18"/>,
     chevronRight: <path d="m9 18 6-6-6-6"/>,
+    eye: <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></>,
+    eyeOff: <><path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A11 11 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3 3.9M6.2 6.2C3.5 8.2 2 12 2 12s3.5 7 10 7a10 10 0 0 0 5.8-1.8"/></>,
     lock: <><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></>,
   };
   return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={className}>{paths[name]}</svg>;
@@ -56,6 +58,7 @@ export default function FriendsContent() {
   const [service] = useState(createFriendService);
   const [snapshot, setSnapshot] = useState<FriendSnapshot | null>(null);
   const [friendCode, setFriendCode] = useState<string | null>(null);
+  const [friendCodeVisible, setFriendCodeVisible] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [loadVersion, setLoadVersion] = useState(0);
@@ -108,6 +111,7 @@ export default function FriendsContent() {
     setActionError("");
     setMessage("");
     setCopyStatus("");
+    setFriendCodeVisible(false);
     setLoadVersion((version) => version + 1);
   }
 
@@ -116,7 +120,7 @@ export default function FriendsContent() {
   }
 
   async function copyFriendCode() {
-    if (!friendCode) return;
+    if (!friendCode || !friendCodeVisible) return;
     try {
       await navigator.clipboard.writeText(friendCode);
       setCopyStatus("Friend code copied!");
@@ -213,8 +217,15 @@ export default function FriendsContent() {
             <h2 id="friend-code-heading" className="text-xl font-bold text-[#17382e]">Your friend code</h2>
             <p className="mt-2 text-sm text-[#516f62]">Share your six-digit friend code with others to connect on Class Detective.</p>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#edf5ee] p-4">
-              <span className="select-all font-mono text-xl font-extrabold tracking-[0.2em] text-[#17382e]">{friendCode ?? "Unavailable"}</span>
-              <button type="button" onClick={copyFriendCode} disabled={!friendCode} className={secondary}><Icon name="copy" className="h-4 w-4"/>Copy</button>
+              <span id="own-friend-code" className={`${friendCodeVisible ? "select-all" : "select-none"} font-mono text-xl font-extrabold tracking-[0.2em] text-[#17382e]`}>
+                {!friendCode ? "Unavailable" : friendCodeVisible ? friendCode : <><span aria-hidden="true">••••••</span><span className="sr-only">Friend code hidden</span></>}
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" aria-controls="own-friend-code" aria-expanded={friendCodeVisible} aria-label={friendCodeVisible ? "Hide friend code" : "Show friend code"} disabled={!friendCode} onClick={() => { setFriendCodeVisible((visible) => !visible); setCopyStatus(""); }} className={`${secondary} min-h-10 px-3`}>
+                  <Icon name={friendCodeVisible ? "eyeOff" : "eye"} className="h-4 w-4"/>{friendCodeVisible ? "Hide" : "Show"}
+                </button>
+                <button type="button" onClick={copyFriendCode} disabled={!friendCode || !friendCodeVisible} className={secondary}><Icon name="copy" className="h-4 w-4"/>Copy</button>
+              </div>
             </div>
             <p role="status" className="mt-2 text-xs text-[#516f62]">{copyStatus}</p>
           </section>
@@ -251,7 +262,7 @@ export default function FriendsContent() {
               </div>
               <button type="button" onClick={chooseFriendToRemove} disabled={busy || friends.length === 0} className={`${secondary} disabled:cursor-not-allowed disabled:opacity-50`}>Remove friend</button>
             </div>
-            {friends.length === 0 ? <div className="mt-5"><EmptyState icon="users" title="No friends yet" description="Enter a friend code or accept a friend request to get started."/></div> : <ul className="mt-5 space-y-3">
+            {friends.length === 0 ? <div className="mt-5"><EmptyState icon="users" title="No friends yet" description="Enter a friend code or accept a friend request to get started."/><button type="button" onClick={() => { searchInput.current?.scrollIntoView({ block: "center" }); searchInput.current?.focus(); }} className="mt-3 text-sm font-semibold text-[#21833c] underline">Find a friend</button></div> : <ul className="mt-5 space-y-3">
               {friends.map((student) => (
                 <li key={student.id}>
                   <Link href={`/friends/${encodeURIComponent(friendRouteKey(student))}`} aria-label={`View ${student.name}'s friend page`} className="group flex items-center justify-between gap-3 rounded-xl border border-[#d4e2d7] bg-white p-4 transition hover:border-[#a8c5ae] hover:bg-[#f5f9f5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]">

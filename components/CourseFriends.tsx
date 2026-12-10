@@ -76,6 +76,7 @@ export default function CourseFriends({ subject, courseNumber, termCode, semeste
           {plans.friends.map((friend) => <li key={friend.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><Link href={`/friends/${encodeURIComponent(friend.id)}`} className={linkClass}>{friend.name}</Link><span className="text-sm text-[#516f62]">{friend.provisional ? "Planning to take this course (provisional)" : `Planning to take this course${friend.section ? ` · Section ${friend.section}` : ""}`}</span></li>)}
         </ul>
       ) : <p className="mt-3 text-sm text-[#557166]">No friends have shared plans containing this course for this semester.</p>}
+      {plans && !plans.canCheckEligibility && <p className="mt-3 text-sm text-[#557166]">To check shared eligibility, both friends need to opt in. <Link href="/friends" className={`${linkClass} underline`}>Manage eligibility sharing</Link> from a friend&apos;s page.</p>}
       {plans?.canCheckEligibility && <div className="mt-4 border-t border-[#e4ece7] pt-4">
         <div className="flex flex-wrap items-center gap-3"><button type="button" className={buttonClass} disabled={checking} onClick={() => void checkEligibility()}>{checking ? "Checking…" : "Check shared eligibility"}</button>{eligibility && <button type="button" className={buttonClass} onClick={() => setEligibility(null)}>Clear eligibility results</button>}</div>
         <p className="mt-2 text-xs text-[#557166]">Only friends who mutually share eligibility are considered. Results are estimates, not enrollment approval.</p>
