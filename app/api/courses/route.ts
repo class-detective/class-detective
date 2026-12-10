@@ -1,14 +1,19 @@
 
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 
 import { getCachedCourseSections } from "@/lib/cachedCourseSections";
 import { isCourseQuery } from "@/lib/courseQuery";
 import { snapshotHeaders } from "@/lib/courseSnapshot";
 
 export async function GET(request: Request) {
-  try {
-    const { searchParams } = new URL(request.url);
+  // Course lists depend on the query string and live UH data, so this route
+  // always runs per request. Stopping prerendering here, outside the try
+  // block, keeps the build's prerender interruption from being caught and
+  // logged as a course retrieval error (#111).
+  await connection();
+  const { searchParams } = new URL(request.url);
 
+  try {
     const termCode = searchParams.get("termCode") || "202730";
     const subjectCode = searchParams.get("subjectCode") || "ICS";
     const campusCode = searchParams.get("campusCode") || "MAN";
