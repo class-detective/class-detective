@@ -24,7 +24,7 @@ const terms: Term[] = ["Spring", "Summer", "Fall"];
 const maxAutomaticSaveRetries = 3;
 const inputClass = "w-full rounded-lg border border-[#dce9df] bg-white px-3 py-2.5 text-sm text-[#102e25] outline-none focus:border-[#236a3c] focus:ring-2 focus:ring-[#236a3c]/20";
 const primaryButton = "rounded-lg bg-[#0a2d26] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#174d2d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#236a3c]";
-const removeButton = "rounded-md px-2 py-1 text-xs font-semibold text-[#a33d3d] transition hover:bg-[#fff0f0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a33d3d]";
+const removeButton = "inline-flex min-h-10 items-center rounded-md px-2 py-1 text-xs sm:min-h-0 font-semibold text-[#a33d3d] transition hover:bg-[#fff0f0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a33d3d]";
 
 function DismissNotification({ onDismiss, label }: { onDismiss: () => void; label: string }) {
   return (
@@ -398,7 +398,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
         {published && semester.courses.length > 0 && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[#516f62]">
             <p role="status">{checking || validationPending ? "Checking saved course sections…" : "Saved sections checked. Changes require your confirmation."}</p>
-            <button type="button" disabled={checking || validationPending} onClick={() => { if (searchInput.expand) updateSearch(searchInput.value, true); setValidationAttempt((attempt) => attempt + 1); }} className="font-bold text-[#236a3c] underline disabled:opacity-50">Recheck saved sections</button>
+            <button type="button" disabled={checking || validationPending} onClick={() => { if (searchInput.expand) updateSearch(searchInput.value, true); setValidationAttempt((attempt) => attempt + 1); }} className="min-h-10 font-bold text-[#236a3c] underline sm:min-h-0 disabled:opacity-50">Recheck saved sections</button>
           </div>
         )}
         {semester.courses.length === 0 ? (
@@ -413,7 +413,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
                 <li key={course.code} className="py-2">
                   <div className={`rounded-xl border p-2 ${expanded ? "border-[#dce9df] bg-[#f5faf5]" : "border-transparent"}`}>
                     <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap sm:gap-3">
-                      <button type="button" aria-expanded={expanded} aria-controls={detailsId} aria-label={`${expanded ? "Hide" : "Show"} planned information for ${course.code}`} onClick={() => togglePlannedCourse(course.code)} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-2 text-left transition hover:bg-[#f5faf5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#236a3c]">
+                      <button type="button" aria-expanded={expanded} aria-controls={detailsId} aria-label={`${expanded ? "Hide" : "Show"} planned information for ${course.code}`} onClick={() => togglePlannedCourse(course.code)} className="flex min-w-0 flex-1 basis-full items-center sm:basis-0 gap-3 rounded-lg px-2 py-2 text-left transition hover:bg-[#f5faf5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#236a3c]">
                         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`h-5 w-5 shrink-0 text-[#236a3c] transition-transform ${expanded ? "rotate-180" : ""}`}><path d="m6 9 6 6 6-6" /></svg>
                         <span className="min-w-0 break-words">
                           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -424,7 +424,7 @@ function SemesterCard({ semester, history, onAddCourse, onRemoveCourse, onRemove
                           {published && course.status === "provisional" && <span className="mt-1 block text-xs font-semibold text-[#79663f]">Section not selected</span>}
                         </span>
                       </button>
-                      <div className="flex shrink-0 items-center gap-1">
+                      <div className="ml-auto flex shrink-0 items-center gap-1 sm:ml-0">
                         <CourseDetailsLink code={course.code} targetTerm={course.termCode} referenceTerm={course.status === "provisional" ? course.referenceTermCode : undefined} />
                         {published && course.status === "scheduled" && <CourseColorPicker code={course.code} colorIndex={getCourseColorIndex(course)} onChange={(colorIndex) => onChangeColor(course.code, colorIndex)} />}
                       </div>

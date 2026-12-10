@@ -394,7 +394,7 @@ export default function CoursesPage() {
                 type="button"
                 onClick={() => setFiltersOpen((open) => !open)}
                 aria-expanded={filtersOpen}
-                className="flex items-center gap-2 font-semibold text-[#2c5246] hover:text-[#1f6b37]"
+                className="flex min-h-10 items-center gap-2 font-semibold text-[#2c5246] hover:text-[#1f6b37]"
               >
                 <svg
                   aria-hidden="true"
@@ -977,7 +977,7 @@ function CourseRow({
           </p>
         </div>
 
-        <div className="flex w-full items-center gap-4 text-sm text-[#557166] sm:w-auto">
+        <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[#557166] sm:w-auto sm:flex-nowrap [&>span]:whitespace-nowrap">
           {eligibility && (
             <EligibilityIndicator result={eligibility} />
           )}
@@ -1053,8 +1053,46 @@ function SectionTable({
   sections: Section[];
   campusCode: string;
 }) {
+  const instructorNames = (section: Section) =>
+    section.instructors.map((person) =>
+      `${person.firstName} ${person.lastName}`.trim()
+    );
+  const seats = (section: Section) =>
+    `${section.seatsAvailable ?? "Unknown"}${
+      section.maximumEnrollment !== null ? ` / ${section.maximumEnrollment}` : ""
+    }`;
+
   return (
-    <div className="overflow-x-auto">
+    <>
+    {/* Phones: one card per section instead of a table that scrolls sideways. */}
+    <ul aria-label="Sections" className="space-y-2 sm:hidden">
+      {sections.map((section) => (
+        <li
+          key={section.crn || section.section}
+          className="rounded-xl border border-[#e4ece7] bg-white px-4 py-3 text-sm text-[#21443a]"
+        >
+          <p className="font-bold text-[#102e25]">
+            Section {section.section}
+            <span className="ml-2 font-mono text-xs font-normal text-[#557166]">CRN {section.crn}</span>
+          </p>
+          <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+            <dt className="text-xs font-semibold uppercase tracking-wide text-[#6b8479]">Instructor</dt>
+            <dd className="min-w-0 break-words">
+              {section.instructors.length > 0 ? (
+                <InstructorRatings names={instructorNames(section)} campusCode={campusCode} />
+              ) : (
+                "TBA"
+              )}
+            </dd>
+            <dt className="text-xs font-semibold uppercase tracking-wide text-[#6b8479]">When</dt>
+            <dd className="min-w-0 break-words">{formatMeetings(section)}</dd>
+            <dt className="text-xs font-semibold uppercase tracking-wide text-[#6b8479]">Seats</dt>
+            <dd>{seats(section)}</dd>
+          </dl>
+        </li>
+      ))}
+    </ul>
+    <div className="hidden overflow-x-auto sm:block">
       <table className="w-full min-w-[560px] text-left text-sm">
         <thead className="text-xs uppercase tracking-wide text-[#6b8479]">
           <tr>
@@ -1074,10 +1112,7 @@ function SectionTable({
               <td className="py-2 pr-4">
                 {section.instructors.length > 0 ? (
                   <InstructorRatings
-                    names={section.instructors.map(
-                      (person) =>
-                        `${person.firstName} ${person.lastName}`.trim()
-                    )}
+                    names={instructorNames(section)}
                     campusCode={campusCode}
                   />
                 ) : (
@@ -1085,16 +1120,13 @@ function SectionTable({
                 )}
               </td>
               <td className="py-2 pr-4">{formatMeetings(section)}</td>
-              <td className="py-2">
-                {section.seatsAvailable ?? "Unknown"}
-                {section.maximumEnrollment !== null &&
-                  ` / ${section.maximumEnrollment}`}
-              </td>
+              <td className="py-2">{seats(section)}</td>
             </tr>
           ))}
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 
