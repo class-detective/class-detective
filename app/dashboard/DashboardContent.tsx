@@ -3,7 +3,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { friendRouteKey } from "../friends/[id]/friendPlanService";
+import { courseCodeHref, parseCourseKey, courseTermFromSemester } from "@/lib/courseInfo";
+import { MAJORS } from "@/lib/majors";
 import { readAcademicSummary, readFriendsSummary, readSavedPlans } from "./dashboardData";
 
 type AccountProfile = {
@@ -161,7 +164,10 @@ export default function DashboardContent() {
   return <DashboardOverview key={profileState.profile.email} profile={profileState.profile} />;
 }
 
-function DashboardOverview({ profile }: { profile: AccountProfile }) {
+function DashboardOverview({ profile: initialProfile }: { profile: AccountProfile }) {
+  const [profile, setProfile] = useState(initialProfile);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [profileNotice, setProfileNotice] = useState("");
   const academic = useDashboardData("/api/transcript", readAcademicSummary);
   const social = useDashboardData("/api/friends", readFriendsSummary);
   const planner = useDashboardData("/api/planner", readSavedPlans);
@@ -171,11 +177,6 @@ function DashboardOverview({ profile }: { profile: AccountProfile }) {
   const friends = social.state.status === "ready" ? social.state.data : null;
   const plans = planner.state.status === "ready" ? planner.state.data : null;
 
-  const stats = [
-    { label: "Completed Courses", value: history?.completedCourses.length, status: academic.state.status, icon: "/images/features/clipboard-check.png" },
-    { label: "Friends", value: friends?.friends.length, status: social.state.status, icon: "/images/features/handshake.png" },
-    { label: "Saved Semester Plans", value: plans?.length, status: planner.state.status, icon: "/images/features/layers.png" },
-  ];
 
   return (
     <main className="w-full flex-1 bg-[#f0f6f1] text-[#102e25]">
@@ -201,32 +202,23 @@ function DashboardOverview({ profile }: { profile: AccountProfile }) {
               <p className="mt-1 text-sm text-[#516f62] sm:text-base">
                 {profile.email}
               </p>
+              {!editingProfile && <button type="button" className={`${secondary} mt-4`} onClick={() => { setProfileNotice(""); setEditingProfile(true); }}>Edit profile</button>}
+              {profileNotice && <p role="status" className="mt-2 text-sm font-semibold text-[#236a3c]">{profileNotice}</p>}
             </div>
             <div className="rounded-xl border border-[#e3ede6] bg-[#f9fcf9] px-5 py-4 text-left md:min-w-[240px]">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#698578]">Field of Study</p>
+              <p className="text-xs font-bold uppercase tracking-wider text-[#698578]">Major</p>
               <p className="mt-1 text-lg font-bold">{displayMajor}</p>
             </div>
           </div>
-        </section>
-
-        <section aria-label="Academic summary" className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {stats.map((stat) => (
-            <div key={stat.label} className="flex items-center gap-4 rounded-[20px] border border-[#dce9df] bg-white px-5 py-5 shadow-[0_10px_25px_rgba(22,62,43,0.05)]">
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#e4f3e6]">
-                <Image src={stat.icon} alt="" width={29} height={29} className="h-[29px] w-[29px] object-contain" />
-              </div>
-              <div>
-                <p data-testid={`dashboard-stat-${stat.label.toLowerCase().replaceAll(" ", "-")}`} className="text-3xl font-extrabold leading-none">{stat.value ?? "—"}</p>
-                <p className="mt-1.5 text-sm font-semibold text-[#516f62]">{stat.label}</p>
-                {stat.status !== "ready" && <p className="mt-1 text-xs text-[#516f62]">{stat.status === "loading" ? "Loading..." : "Unavailable"}</p>}
-              </div>
-            </div>
-          ))}
+          {editingProfile && <EditProfileForm profile={profile} onCancel={() => setEditingProfile(false)} onSaved={(updated) => { setProfile(updated); setEditingProfile(false); setProfileNotice("Profile updated."); }} />}
         </section>
 
         <section aria-labelledby="friends-title" className={panel}>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="friends-title" className="text-2xl font-extrabold tracking-tight">Friends &amp; Shared Plans</h2>
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h2 id="friends-title" className="text-2xl font-extrabold tracking-tight">Friends &amp; Shared Plans</h2>
+              <span className="text-lg font-semibold tabular-nums text-[#516f62]">(<span data-testid="dashboard-stat-friends">{friends?.friends.length ?? "—"}</span>)</span>
+            </div>
             <div className="flex flex-wrap gap-3">
               <Link href="/friends/requests" className={secondary}>Friend requests{friends && friends.incomingCount > 0 ? ` (${friends.incomingCount})` : ""}</Link>
               <Link href="/friends" className={primary}>View friends</Link>
@@ -250,7 +242,9 @@ function DashboardOverview({ profile }: { profile: AccountProfile }) {
               <ul className="mt-5 divide-y divide-[#e5eee7]">
                 {social.state.data.friends.slice(0, previewLimit).map((friend) => (
                   <li key={friend.id} className="py-4">
-                    <p className="break-words font-bold">{friend.name}</p>
+                    <Link href={`/friends/${encodeURIComponent(friendRouteKey(friend))}`} className="group flex items-center justify-between gap-3 rounded-lg font-bold text-[#236a3c] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]">
+                      <span className="min-w-0 break-words">{friend.name}</span><span aria-hidden="true">→</span>
+                    </Link>
                     <p className="mt-1 break-words text-sm text-[#516f62]">{friend.major}</p>
                   </li>
                 ))}
@@ -265,10 +259,13 @@ function DashboardOverview({ profile }: { profile: AccountProfile }) {
 
         <section aria-labelledby="completed-courses-title" className={panel}>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="completed-courses-title" className="text-2xl font-extrabold tracking-tight">Completed Courses</h2>
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h2 id="completed-courses-title" className="text-2xl font-extrabold tracking-tight">Completed Courses</h2>
+              <span className="text-lg font-semibold tabular-nums text-[#516f62]">(<span data-testid="dashboard-stat-completed-courses">{history?.completedCourses.length ?? "—"}</span>)</span>
+            </div>
             <div className="flex flex-wrap gap-3">
-              <Link href="/academic-history" className={secondary}>View Academic History</Link>
-              <Link href="/upload" className={primary}>{history?.hasTranscript ? "Manage transcript" : "Upload transcript"}</Link>
+              <Link href="/upload" className={secondary}>{history?.hasTranscript ? "Upload new transcript" : "Upload transcript"}</Link>
+              <Link href="/academic-history" className={primary}>View Academic History</Link>
             </div>
           </div>
           <div className="mt-3 h-1 w-14 rounded-full bg-[#64b66a]" aria-hidden="true" />
@@ -284,8 +281,7 @@ function DashboardOverview({ profile }: { profile: AccountProfile }) {
                 {academic.state.data.completedCourses.slice(0, previewLimit).map((course, index) => (
                   <li key={`${course.term}-${course.code}-${index}`} className="flex flex-wrap items-center justify-between gap-3 py-4">
                     <div className="min-w-0">
-                      <p className="font-bold">{course.code}</p>
-                      <p className="mt-1 break-words text-sm text-[#516f62]">{course.name}</p>
+                      {!course.transfer && parseCourseKey(course.code) ? <Link href={courseCodeHref(course.code)} className="block rounded-sm text-[#236a3c] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]"><p className="font-bold">{course.code}</p><p className="mt-1 break-words text-sm">{course.name}</p></Link> : <><p className="font-bold">{course.code}</p><p className="mt-1 break-words text-sm text-[#516f62]">{course.name}</p></>}
                       <p className="mt-1 text-xs text-[#698578]">{course.term}</p>
                     </div>
                     <span className="rounded-full bg-[#edf6ee] px-3 py-1 text-xs font-bold text-[#287346]">Completed</span>
@@ -300,7 +296,10 @@ function DashboardOverview({ profile }: { profile: AccountProfile }) {
 
         <section aria-labelledby="saved-plans-title" className={panel}>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="saved-plans-title" className="text-2xl font-extrabold tracking-tight">Saved Semester Plans</h2>
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h2 id="saved-plans-title" className="text-2xl font-extrabold tracking-tight">Saved Semester Plans</h2>
+              <span className="text-lg font-semibold tabular-nums text-[#516f62]">(<span data-testid="dashboard-stat-saved-semester-plans">{plans?.length ?? "—"}</span>)</span>
+            </div>
             <Link href="/planner" className={primary}>Open planner</Link>
           </div>
           <div className="mt-3 h-1 w-14 rounded-full bg-[#64b66a]" aria-hidden="true" />
@@ -313,7 +312,7 @@ function DashboardOverview({ profile }: { profile: AccountProfile }) {
               <ul className="mt-5 divide-y divide-[#e5eee7]">
                 {planner.state.data.slice(0, previewLimit).map((semester, index) => (
                   <li key={`${semester.term}-${semester.year}-${index}`} className="flex flex-wrap items-center justify-between gap-3 py-4">
-                    <p className="font-bold">{semester.term} {semester.year}</p>
+                    <Link href={`/planner?termCode=${courseTermFromSemester(`${semester.term} ${semester.year}`)}`} className="font-bold text-[#236a3c] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]">{semester.term} {semester.year} <span aria-hidden="true">→</span></Link>
                     <p className="text-sm text-[#516f62]">{semester.courses.length} {semester.courses.length === 1 ? "course" : "courses"} · {Number(semester.courses.reduce((sum, course) => sum + course.credits, 0).toFixed(2))} planned credits</p>
                   </li>
                 ))}
@@ -324,5 +323,167 @@ function DashboardOverview({ profile }: { profile: AccountProfile }) {
         </section>
       </div>
     </main>
+  );
+}
+
+function EditProfileForm({ profile, onCancel, onSaved }: { profile: AccountProfile; onCancel: () => void; onSaved: (profile: AccountProfile) => void }) {
+  const [fullName, setFullName] = useState(profile.fullName ?? "");
+  const [major, setMajor] = useState(profile.major ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const field = "mt-2 w-full rounded-lg border border-[#b7cdbd] bg-white px-3 py-2.5 text-[#102e25] focus-visible:outline-2 focus-visible:outline-[#21833c]";
+
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    if (!MAJORS.includes(major)) {
+      setError("Select a valid major.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      const response = await fetch("/api/auth/profile", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fullName, major }) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(typeof body.error === "string" ? body.error : "Unable to save your profile.");
+      const updated = readProfile(body);
+      if (!updated) throw new Error("Unable to read the updated profile.");
+      onSaved(updated);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to save your profile.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={(event) => void save(event)} aria-label="Edit profile" className="border-t border-[#dce9df] bg-[#f9fcf9] px-6 py-6 sm:px-9 lg:px-11">
+      <h3 className="text-lg font-extrabold">Edit profile</h3>
+      <p className="mt-1 text-sm text-[#516f62]">Your email, friend code, and existing friendships will stay the same.</p>
+      <fieldset disabled={saving} className="mt-4 grid gap-4 sm:grid-cols-2 disabled:opacity-60">
+        <label className="min-w-0 text-sm font-semibold">Display name<input className={`${field} block`} value={fullName} onChange={(event) => setFullName(event.target.value)} minLength={2} maxLength={100} required autoComplete="name" /></label>
+        <MajorPicker major={major} onChange={setMajor} fieldClass={field} />
+      </fieldset>
+      {error && <p role="alert" className="mt-3 text-sm text-red-800">{error}</p>}
+      <div className="mt-4 flex flex-wrap gap-3">
+        <button type="submit" className={`${primary} disabled:opacity-50`} disabled={saving || !MAJORS.includes(major)}>{saving ? "Saving…" : "Save changes"}</button>
+        <button type="button" className={`${secondary} disabled:opacity-50`} disabled={saving} onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+
+function MajorPicker({ major, onChange, fieldClass }: { major: string; onChange: (major: string) => void; fieldClass: string }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const id = useId();
+  const filtered = MAJORS.filter((option) => option.toLowerCase().includes(query.trim().toLowerCase()));
+
+  useEffect(() => {
+    if (!open) return;
+    search.current?.focus();
+    function closeOutside(event: MouseEvent) {
+      if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
+    }
+    document.addEventListener("click", closeOutside);
+    return () => document.removeEventListener("click", closeOutside);
+  }, [open]);
+
+  function closeAndFocus() {
+    setOpen(false);
+    trigger.current?.focus();
+  }
+
+  function selectMajor(option: string) {
+    onChange(option);
+    closeAndFocus();
+  }
+
+  return (
+    <div
+      ref={root}
+      role="group"
+      aria-labelledby={`${id}-label`}
+      className="min-w-0"
+      onKeyDown={(event) => {
+        if (open && event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          closeAndFocus();
+        }
+      }}
+    >
+      <span id={`${id}-label`} className="block text-sm font-semibold">Major</span>
+      <button
+        ref={trigger}
+        type="button"
+        aria-label="Major"
+        aria-describedby={`${id}-value`}
+        aria-expanded={open}
+        aria-controls={open ? `${id}-picker` : undefined}
+        className={`${fieldClass} flex items-center justify-between gap-3 text-left`}
+        onClick={() => { setQuery(""); setOpen(!open); }}
+      >
+        <span id={`${id}-value`} className="min-w-0 break-words">{major || "Select your major"}</span>
+        <svg aria-hidden="true" viewBox="0 0 20 20" className={`h-4 w-4 shrink-0 fill-current transition-transform ${open ? "rotate-180" : ""}`}>
+          <path d="M5.3 7.3a1 1 0 0 1 1.4 0L10 10.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 0 1 0-1.4Z" />
+        </svg>
+      </button>
+      {major && !MAJORS.includes(major) && <p className="mt-1 text-xs text-[#516f62]">Choose an updated major before saving.</p>}
+      {open && (
+        <div id={`${id}-picker`} className="mt-2 overflow-hidden rounded-xl border border-[#cfddd4] bg-white shadow-lg">
+          <div className="border-b border-[#e4ece7] p-2">
+            <label htmlFor={`${id}-search`} className="sr-only">Search majors</label>
+            <input
+              ref={search}
+              id={`${id}-search`}
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  if (filtered.length === 1) selectMajor(filtered[0]);
+                }
+                if (event.key === "ArrowDown" && filtered.length > 0) {
+                  event.preventDefault();
+                  root.current?.querySelector<HTMLButtonElement>("[data-major-option]")?.focus();
+                }
+              }}
+              placeholder="Search majors..."
+              autoComplete="off"
+              className="w-full rounded-lg border border-[#dbe6df] px-3 py-2.5 text-sm text-[#17382e] outline-none placeholder:text-[#82968c] focus:border-[#278447] focus:ring-2 focus:ring-[#278447]/20"
+            />
+          </div>
+          <div className="max-h-60 overflow-y-auto p-1" aria-label="Available majors" role="group">
+            {filtered.length === 0 ? (
+              <p role="status" className="px-3 py-4 text-center text-sm text-[#516f62]">No majors found.</p>
+            ) : filtered.map((option) => (
+              <button
+                key={option}
+                type="button"
+                data-major-option
+                onClick={() => selectMajor(option)}
+                onKeyDown={(event) => {
+                  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+                  event.preventDefault();
+                  const next = event.key === "ArrowDown" ? event.currentTarget.nextElementSibling : event.currentTarget.previousElementSibling;
+                  if (next instanceof HTMLButtonElement) next.focus();
+                  else if (event.key === "ArrowUp") search.current?.focus();
+                }}
+                className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-[#f0f6f1] focus-visible:outline-2 focus-visible:outline-[#278447] ${major === option ? "bg-[#e3f6df] font-bold text-[#1f6b37]" : "text-[#2c5246]"}`}
+              >
+                <span className="min-w-0 break-words">{option}</span>
+                {major === option && <span aria-hidden="true" className="shrink-0">✓</span>}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

@@ -137,6 +137,33 @@ test.describe('signed-in workflows', () => {
     await upload.uploadPdfTranscript();
   });
 
+  test('friend code stays hidden until explicitly revealed and resets on reload', async ({ page }) => {
+    const response = await page.request.get('/api/friends');
+    expect(response.ok()).toBeTruthy();
+    const { friendCode } = await response.json();
+    expect(friendCode).toMatch(/^\d{6}$/);
+    await page.goto('/friends');
+    const panel = page.getByRole('region', { name: 'Your friend code' });
+    const show = panel.getByRole('button', { name: 'Show friend code' });
+    const hide = panel.getByRole('button', { name: 'Hide friend code' });
+    const copy = panel.getByRole('button', { name: 'Copy', exact: true });
+    const code = panel.getByText(friendCode, { exact: true });
+    await expect(show).toBeEnabled();
+    await expect(code).toHaveCount(0);
+    await expect(copy).toBeDisabled();
+    await show.click();
+    await expect(code).toBeVisible();
+    await expect(copy).toBeEnabled();
+    await hide.click();
+    await expect(code).toHaveCount(0);
+    await expect(copy).toBeDisabled();
+    await show.click();
+    await page.reload();
+    await expect(show).toBeEnabled();
+    await expect(code).toHaveCount(0);
+    await expect(copy).toBeDisabled();
+  });
+
   test('friends form reports invalid and unknown codes', async ({ page }) => {
     const friends = new FriendsPage(page);
     await friends.goto();

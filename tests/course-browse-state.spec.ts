@@ -97,3 +97,36 @@ test('a shared link opens with its settings and ignores invalid values', async (
   await expect(page.getByRole('button', { name: /ICS 211.*Intro to Computer Science II/ })).toBeVisible();
   await expect(page).toHaveURL(/\/courses\?termCode=202710&q=intro$/);
 });
+
+// The instructor picker should anchor to its own trigger, not the tallest
+// filter in the same CSS grid row (e.g. the wrapped meeting-day buttons).
+for (const width of [1280, 1024, 320]) {
+  test(`instructor dropdown stays beside its trigger at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockCourses(page);
+    await page.route(/\/api\/courses(?:\?.*)?$/, (route) => route.fulfill({ json: [
+      { ...section('2110', 'Intro to Computer Science II', '11111'), instructors: [{ firstName: 'Test', lastName: 'Instructor' }] },
+      { ...section('3140', 'Software Engineering I', '22222'), instructors: [{ firstName: 'Other', lastName: 'Teacher' }] },
+    ] }));
+    await page.goto('/courses?termCode=202710');
+    await expect(page.getByRole('button', { name: /ICS 211.*Intro to Computer Science II/ })).toBeVisible();
+    await page.getByRole('button', { name: /Filters/ }).click();
+    const trigger = page.getByRole('button', { name: 'Instructor', exact: true });
+    await trigger.click();
+    const search = page.getByRole('searchbox', { name: 'Search instructors' });
+    await expect(search).toBeVisible();
+    const triggerBox = await trigger.boundingBox();
+    const searchBox = await search.boundingBox();
+    expect(triggerBox).not.toBeNull();
+    expect(searchBox).not.toBeNull();
+    const gap = searchBox!.y - (triggerBox!.y + triggerBox!.height);
+    expect(gap, 'search box should start just below the instructor button').toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThanOrEqual(24);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await search.fill('test instructor');
+    await page.getByRole('option', { name: 'Test Instructor', exact: true }).click();
+    await expect(trigger).toContainText('Test Instructor');
+    await expect(search).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /ICS 314.*Software Engineering I/ })).toHaveCount(0);
+  });
+}

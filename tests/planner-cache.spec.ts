@@ -5,6 +5,7 @@ import { PlannerPage } from './pages/PlannerPage';
 test('planner identifies cached search results and allows planning with the available information', async ({ page, signedIn }) => {
   test.info().annotations.push({ type: 'test-account', description: signedIn.fullName });
   const fetchedAt = '2026-12-09T18:00:00.000Z';
+  await page.route(/\/api\/subjects(?:\?.*)?$/, (route) => route.fulfill({ json: ['ICS', 'MATH'] }));
   await page.route('**/api/planner/terms', (route) => route.fulfill({ json: { terms: [`${plannedYear}30`], complete: true } }));
   await page.route(/\/api\/courses(?:\?.*)?$/, (route) => route.fulfill({
     headers: { 'X-Course-Data-Source': 'cached', 'X-Course-Cached-At': fetchedAt },

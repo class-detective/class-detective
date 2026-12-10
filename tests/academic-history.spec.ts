@@ -21,13 +21,15 @@ test('academic history is available from the dashboard with an empty state', asy
   const dashboard = new DashboardPage(page);
   await dashboard.goto();
   await dashboard.verifyProfile(signedIn);
-  await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Academic History', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Academic History', exact: true })).toHaveAttribute('href', '/academic-history');
   await page.getByRole('link', { name: 'View Academic History', exact: true }).click();
   await expect(page).toHaveURL(/\/academic-history$/);
   await expect(page.getByRole('heading', { name: 'Academic History', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'No transcript saved yet' })).toBeVisible();
   await page.getByRole('link', { name: 'Upload transcript', exact: true }).click();
   await new UploadPage(page).verifyAvailable();
+  await page.getByRole('link', { name: /View Academic History/ }).click();
+  await expect(page).toHaveURL(/\/academic-history$/);
 });
 
 test('academic history displays saved courses by semester and reflects transcript removal', async ({ page, signedIn }) => {
@@ -50,6 +52,8 @@ test('academic history displays saved courses by semester and reflects transcrip
   await expect(summary.getByText('13', { exact: true })).toBeVisible();
   const recent = courses.getByRole('row').filter({ hasText: 'ICS 314' });
   await expect(recent).toContainText('Software Engineering I');
+  await expect(recent.getByRole('link', { name: /ICS 314.*Software Engineering I/ })).toHaveAttribute('href', '/courses/ICS-314');
+  await expect(courses.getByRole('row').filter({ hasText: 'ECON 130' }).getByRole('link')).toHaveCount(0);
   await expect(recent).toContainText('In progress');
   await expect(recent).toContainText('—');
   await expect(courses.getByRole('row').filter({ hasText: 'ECON 130' })).toContainText('Transfer');
@@ -71,7 +75,7 @@ test('academic history displays saved courses by semester and reflects transcrip
   await page.reload();
   await expect(page.getByText('Showing 4 of 4 courses')).toBeVisible();
 
-  await page.getByRole('link', { name: 'Manage transcript', exact: true }).click();
+  await page.getByRole('link', { name: 'Upload new transcript', exact: true }).click();
   await upload.removeSavedTranscript();
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Dashboard', exact: true }).click();
   await page.getByRole('link', { name: 'View Academic History', exact: true }).click();

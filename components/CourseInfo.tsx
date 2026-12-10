@@ -5,16 +5,19 @@ import Link from "next/link";
 import { use, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import CachedCourseNotice from "@/components/CachedCourseNotice";
+import InstructorRatings from "@/components/InstructorRatings";
 import useCourses from "@/components/useCourses";
 import useEligibilityHistory, { type EligibilityHistoryState } from "@/components/useEligibilityHistory";
 import CourseEligibility from "@/components/CourseEligibility";
 import EligibilityIndicator from "@/components/EligibilityIndicator";
 import EligibilityExplanation from "@/components/EligibilityExplanation";
+import CourseFriends from "@/components/CourseFriends";
 import CourseRequirements from "@/components/CourseRequirements";
 import { evaluateCourseEligibility } from "@/lib/eligibilityService";
 import { courseHref, courseTermLabel, courseTermOptions, defaultCourseTerm, parseCourseKey, splitDescription } from "@/lib/courseInfo";
 import { formatCredits, groupSections } from "@/lib/courseSearch";
-import { rememberCourseBrowseContext } from "@/lib/courseBrowseState";
+import { plannerCourseHref } from "@/lib/plannerNavigation";
+import { courseCampusName, rememberCourseBrowseContext } from "@/lib/courseBrowseState";
 
 type Section = ReturnType<typeof useCourses>["courses"][number];
 
@@ -67,14 +70,14 @@ export default function CourseInfo({
           </p>
         )}
         {wanted ? (
-          <CourseInfoContent key={`${courseKey}:${termCode}:${campusCode}`} courseKey={courseKey} subject={wanted.subject} termCode={termCode} campusCode={campusCode} semesterLabel={semesterLabel} />
+          <CourseInfoContent key={`${courseKey}:${termCode}:${campusCode}`} courseKey={courseKey} subject={wanted.subject} termCode={termCode} campusCode={campusCode} semesterLabel={semesterLabel} plannedTermCode={plannedTermCode} />
         ) : <StatusMessage tone="error">Course not found. Check the course code or return to Course Browse.</StatusMessage>}
       </div>
     </main>
   );
 }
 
-function CourseInfoContent({ courseKey, subject, termCode, campusCode, semesterLabel }: { courseKey: string; subject: string; termCode: string; campusCode: string; semesterLabel: string }) {
+function CourseInfoContent({ courseKey, subject, termCode, campusCode, semesterLabel, plannedTermCode }: { courseKey: string; subject: string; termCode: string; campusCode: string; semesterLabel: string; plannedTermCode?: string }) {
   const { courses, loading, error, cachedAt } = useCourses(
     subject,
     termCode,
@@ -96,6 +99,8 @@ function CourseInfoContent({ courseKey, subject, termCode, campusCode, semesterL
     );
   }, [courses, courseKey]);
 
+  const plannerHref = course && historyState.status === "signed_in" ? plannerCourseHref(`${course.subject} ${course.courseNumber}`, plannedTermCode ?? termCode, campusCode) : null;
+
   return (
     <>
       {loading && <StatusMessage>Loading course…</StatusMessage>}
@@ -110,10 +115,11 @@ function CourseInfoContent({ courseKey, subject, termCode, campusCode, semesterL
 
       {!loading && !error && !course && (
         <StatusMessage>
-          {parseCourseKey(courseKey)?.subject} {parseCourseKey(courseKey)?.courseNumber} is not listed for {semesterLabel} at campus {campusCode}. Choose another semester above or <Link href="/courses" className="font-semibold text-[#278447] hover:underline">browse all courses</Link>.
+          {parseCourseKey(courseKey)?.subject} {parseCourseKey(courseKey)?.courseNumber} is not listed for {semesterLabel} at {courseCampusName(campusCode)}. Choose another semester above or <Link href="/courses" className="font-semibold text-[#278447] hover:underline">browse all courses</Link>.
         </StatusMessage>
       )}
 
+      {!loading && !error && plannerHref && <div className="mt-4 flex justify-end"><Link href={plannerHref} className="rounded-lg bg-[#21833c] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#176c30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]">Open in Planner <span aria-hidden="true">→</span></Link></div>}
       {!loading && !error && course && (
         <CourseDetails
           course={course}
@@ -205,7 +211,7 @@ function CourseDetails({
             <InfoRow label="Credits" value={formatCredits(course.credits)} />
             <InfoRow label="Department" value={course.subject} />
             <InfoRow label="Semester" value={semesterLabel} />
-            <InfoRow label="Campus" value={campusCode} />
+            <InfoRow label="Campus" value={courseCampusName(campusCode)} />
             <InfoRow
               label="Sections"
               value={`${course.sections.length} ${
@@ -232,7 +238,7 @@ function CourseDetails({
               <p className="mt-2 text-sm text-[#557166]">Checking academic history…</p>
             )}
             {historyState.status === "signed_out" && (
-              <p className="mt-2 text-sm text-[#557166]">Log in and upload your academic history to check your eligibility.</p>
+              <p className="mt-2 text-sm text-[#557166]"><Link href="/login" className="font-semibold text-[#21833c] underline">Log in</Link> and upload your academic history to check your eligibility.</p>
             )}
             <CourseEligibility state={historyState} />
           </div>
@@ -243,6 +249,8 @@ function CourseDetails({
           />
         </Card>
       </div>
+
+      {historyState.status === "signed_in" && campusCode === "MAN" && /^\d{4}(?:10|30|40)$/.test(termCode) && /^[A-Z]{2,5}$/.test(course.subject) && <CourseFriends key={`${course.subject}:${course.courseNumber}:${termCode}`} subject={course.subject} courseNumber={course.courseNumber} termCode={termCode} semesterLabel={semesterLabel} />}
 
       <section aria-labelledby="sections-title" className="mt-8">
         <h2
@@ -265,7 +273,7 @@ function CourseDetails({
               </p>
               <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
                 <dt className="text-xs font-semibold uppercase tracking-wide text-[#6b8479]">Instructor</dt>
-                <dd className="min-w-0 break-words"><Instructors section={section} /></dd>
+                <dd className="min-w-0 break-words"><Instructors section={section} campusCode={campusCode} /></dd>
                 <dt className="text-xs font-semibold uppercase tracking-wide text-[#6b8479]">When</dt>
                 <dd className="min-w-0 break-words">{formatMeetings(section)}</dd>
                 <dt className="text-xs font-semibold uppercase tracking-wide text-[#6b8479]">Where</dt>
@@ -302,7 +310,7 @@ function CourseDetails({
                   <td className="px-4 py-3 font-mono">{section.crn}</td>
                   <td className="px-4 py-3">{section.section}</td>
                   <td className="px-4 py-3">
-                    <Instructors section={section} />
+                    <Instructors section={section} campusCode={campusCode} />
                   </td>
                   <td className="px-4 py-3">{formatMeetings(section)}</td>
                   <td className="px-4 py-3">{formatLocation(section)}</td>
@@ -350,32 +358,16 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Instructors({ section }: { section: Section }) {
-  if (section.instructors.length === 0) return <>TBA</>;
+function Instructors({ section, campusCode }: { section: Section; campusCode: string }) {
+  const instructors = section.instructors.map((person) => ({
+    name: `${person.firstName} ${person.lastName}`.trim(),
+    email: person.email,
+  })).filter((person) => person.name);
+  if (instructors.length === 0) return <>TBA</>;
 
-  return (
-    <>
-      {section.instructors.map((person, index) => {
-        const name = `${person.firstName} ${person.lastName}`.trim();
-
-        return (
-          <span key={`${name}-${index}`}>
-            {index > 0 && ", "}
-            {person.email ? (
-              <a
-                href={`mailto:${person.email}`}
-                className="text-[#278447] hover:underline"
-              >
-                {name}
-              </a>
-            ) : (
-              name
-            )}
-          </span>
-        );
-      })}
-    </>
-  );
+  const names = [...new Set(instructors.map((person) => person.name))];
+  const emailByName = Object.fromEntries(instructors.flatMap(({ name, email }) => email ? [[name, email]] : []));
+  return <InstructorRatings names={names} campusCode={campusCode} emailByName={emailByName} />;
 }
 
 function StatusMessage({

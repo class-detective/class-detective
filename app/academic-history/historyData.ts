@@ -1,3 +1,4 @@
+import { courseHref, parseCourseKey } from "../../lib/courseInfo";
 import type { TranscriptCourse } from "../../scripts/transcript-converter.mjs";
 
 export type AcademicCourse = TranscriptCourse;
@@ -47,4 +48,11 @@ export function filterCourses(courses: AcademicCourse[], search: string, status:
     const compactQuery = query.replace(/[\s-]+/g, "");
     return !query || query.split(/\s+/).every((part) => text.includes(part)) || (compactQuery !== "" && code.includes(compactQuery));
   });
+}
+
+/** The transcript does not identify a campus. Link to the default catalog as a reference, not a historical offering. */
+export function academicCourseHref(course: AcademicCourse): string | null {
+  if (course.level.trim().toLowerCase() === "transfer") return null;
+  const key = parseCourseKey(`${course.subject.trim()} ${course.courseNumber.trim()}`);
+  return key ? courseHref(key.subject, key.courseNumber) : null;
 }

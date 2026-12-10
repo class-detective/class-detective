@@ -20,6 +20,7 @@ function section(courseNumber: string, title: string, crn: string) {
 }
 
 export async function useCourseFixtures(page: Page) {
+  await page.route(/\/api\/subjects(?:\?.*)?$/, (route) => route.fulfill({ json: ['ICS', 'MATH'] }));
   await page.route(/\/api\/courses(?:\?.*)?$/, async (route) => {
     const subject = new URL(route.request().url()).searchParams.get('subjectCode');
     await route.fulfill({ headers: { "X-Course-Data-Source": "live", "X-Course-Data-Completeness": "complete" }, json: !subject || subject === 'ICS' ? [

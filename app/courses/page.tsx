@@ -20,6 +20,7 @@ import { courseHref } from "@/lib/courseInfo";
 import {
   COURSE_BROWSE_CAMPUSES as CAMPUSES,
   COURSE_BROWSE_SEMESTERS as SEMESTERS,
+  courseCampusName,
   courseBrowseHref,
   initialCourseBrowseState,
   saveCourseBrowseState,
@@ -75,10 +76,7 @@ function CourseBrowser() {
       (semester) => semester.code === selectedTermCode
     ) ?? SEMESTERS[0];
 
-  const selectedCampusName =
-    CAMPUSES.find(
-      (campus) => campus.code === selectedCampus
-    )?.name ?? selectedCampus;
+  const selectedCampusName = courseCampusName(selectedCampus);
 
   const [selectedSubject, setSelectedSubject] =
     useState(initial.subject);
@@ -572,15 +570,16 @@ function CourseBrowser() {
                   </p>
                 </fieldset>
 
-                <div className="relative">
+                <div className="relative min-w-0 self-start">
                   <label
                     className="mb-2 block text-sm font-bold text-[#2c5246]"
-                    htmlFor="instructor-filter-search"
+                    htmlFor="instructor-filter-trigger"
                   >
                     Instructor
                   </label>
 
                   <button
+                    id="instructor-filter-trigger"
                     type="button"
                     onClick={() => {
                       setInstructorDropdownOpen((open) => !open);
@@ -614,7 +613,7 @@ function CourseBrowser() {
                         }
                       />
 
-                      <div className="absolute left-0 top-full z-20 mt-2 w-full min-w-64 overflow-hidden rounded-xl border border-[#cfddd4] bg-white shadow-lg">
+                      <div className="absolute left-0 top-full z-20 mt-2 w-full overflow-hidden rounded-xl border border-[#cfddd4] bg-white shadow-lg">
                         <div className="border-b border-[#e4ece7] p-2">
                           <label
                             htmlFor="instructor-filter-search"

@@ -99,7 +99,10 @@ function Results({ transcript, source, account, hasSaved, saveState, removing, o
       <div className="mt-5 flex flex-col gap-3 border-t border-[#e0e9e2] pt-5 sm:flex-row sm:items-center sm:justify-end">
         <div role="status" aria-live="polite" className="text-sm text-[#516f62] sm:mr-auto">
           {saveState.status === "saved" ? (
-            <span className="font-semibold text-[#215735]">Saved to your profile.</span>
+            <div>
+              <p className="flex items-center gap-2 font-semibold text-[#215735]"><Icon name="check" /> <span>Saved to your profile.</span></p>
+              <p className="mt-1">Your academic history is now available for personalized course eligibility.</p>
+            </div>
           ) : saveState.status === "error" ? (
             <span className="text-red-800">{saveState.message}</span>
           ) : account === "signed_out" ? (
@@ -108,14 +111,21 @@ function Results({ transcript, source, account, hasSaved, saveState, removing, o
             "Saving replaces the transcript already on your profile."
           ) : null}
         </div>
-        <button
-          type="button"
-          onClick={onSave}
-          disabled={account === "loading" || account === "signed_out" || removing || saveState.status === "saving" || saveState.status === "saved"}
-          className={`${primaryButton} shrink-0`}
-        >
-          {saveState.status === "saving" ? "Saving…" : saveState.status === "saved" ? "Saved" : hasSaved ? "Replace saved transcript" : "Save to my profile"}
-        </button>
+        {saveState.status === "saved" ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/academic-history" className={primaryButton}>View Academic History</Link>
+            <Link href="/courses" className="rounded-xl border border-[#bfcec5] px-5 py-3 font-semibold text-[#236a3c] transition-colors hover:bg-[#edf5ee] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]">Browse Courses</Link>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={onSave}
+            disabled={account === "loading" || account === "signed_out" || removing || saveState.status === "saving"}
+            className={`${primaryButton} shrink-0`}
+          >
+            {saveState.status === "saving" ? "Saving…" : hasSaved ? "Replace saved transcript" : "Save to my profile"}
+          </button>
+        )}
       </div>
     </section>
   );
@@ -295,6 +305,7 @@ export default function UploadContent() {
     <main className="w-full flex-1 bg-[#f0f6f1] text-[#102e25]">
       <div className="mx-auto max-w-6xl px-5 py-9 sm:px-8 sm:py-12 lg:px-12">
         <header className="mb-8">
+          {account === "signed_in" && <Link href="/academic-history" className="mb-4 inline-flex text-sm font-semibold text-[#21833c] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]">← View Academic History</Link>}
           <p className="mb-2 text-xs font-bold uppercase tracking-widest text-[#368454]">Academic history</p>
           <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Upload Your Transcript</h1>
           <div className="mt-3 h-1 w-16 rounded-full bg-[#64b66a]" />

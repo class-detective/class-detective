@@ -6,6 +6,7 @@ export type CompletedCourse = {
   code: string;
   name: string;
   term: string;
+  transfer?: boolean;
 };
 
 export type AcademicSummary = {
@@ -47,7 +48,7 @@ export function readAcademicSummary(value: unknown): AcademicSummary {
     if (course.status === "in_progress") {
       inProgressCount++;
     } else {
-      completedCourses.push({ code: `${course.subject} ${course.courseNumber}`, name: course.title, term: course.term });
+      completedCourses.push({ code: `${course.subject} ${course.courseNumber}`, name: course.title, term: course.term, ...(typeof course.level === "string" && course.level.trim().toLowerCase() === "transfer" ? { transfer: true } : {}) });
     }
   }
   completedCourses.sort((a, b) => termOrder(b.term) - termOrder(a.term));
