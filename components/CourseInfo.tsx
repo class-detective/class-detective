@@ -14,6 +14,7 @@ import CourseRequirements from "@/components/CourseRequirements";
 import { evaluateCourseEligibility } from "@/lib/eligibilityService";
 import { courseHref, courseTermLabel, courseTermOptions, defaultCourseTerm, parseCourseKey, splitDescription } from "@/lib/courseInfo";
 import { formatCredits, groupSections } from "@/lib/courseSearch";
+import { rememberCourseBrowseContext } from "@/lib/courseBrowseState";
 
 type Section = ReturnType<typeof useCourses>["courses"][number];
 
@@ -38,6 +39,10 @@ export default function CourseInfo({
         <div className="flex flex-wrap items-end justify-between gap-4">
           <Link
             href="/courses"
+            // Course Browse restores this tab's last search. With none saved
+            // (say, this page was opened from the planner), it starts on this
+            // course's semester, campus and department.
+            onClick={() => rememberCourseBrowseContext({ termCode, campusCode, subject: wanted?.subject ?? "" })}
             className="inline-flex items-center gap-2 text-sm font-semibold text-[#278447] hover:underline"
           >
             <span aria-hidden="true">←</span> Back to search
