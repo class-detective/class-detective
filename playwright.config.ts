@@ -33,6 +33,7 @@ export default defineConfig({
       DATABASE_URL_POOLED: playwrightDatabaseUrlPooled,
       // Server-side course data for shared eligibility (browser mocks can't reach server requests).
       COURSE_CATALOG_FIXTURE: 'tests/fixtures/course-catalog.json',
+      COURSE_DATA_OFFLINE_TERM: '209930',
     },
   },
 });

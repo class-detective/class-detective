@@ -4,10 +4,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import CachedCourseNotice from "@/components/CachedCourseNotice";
+import { cachedAtFromHeaders } from "@/lib/courseSnapshot";
 import useCourses from "@/components/useCourses";
 import useEligibilityHistory from "@/components/useEligibilityHistory";
 import CourseEligibility from "@/components/CourseEligibility";
 import EligibilityIndicator from "@/components/EligibilityIndicator";
+import InstructorRatings from "@/components/InstructorRatings";
 import EligibilityExplanation from "@/components/EligibilityExplanation";
 import {
   evaluateCourseEligibility,
@@ -84,7 +87,9 @@ export default function CoursesPage() {
   const [subjectsLoading, setSubjectsLoading] = useState(true);
   const [subjectsError, setSubjectsError] = useState(false);
 
-  const { courses, loading, error } = useCourses(
+  const [subjectsCachedAt, setSubjectsCachedAt] = useState<string | null>(null);
+
+  const { courses, loading, error, cachedAt } = useCourses(
     selectedSubject,
     selectedTermCode,
     selectedCampus
@@ -99,6 +104,7 @@ export default function CoursesPage() {
     async function fetchSubjects() {
       setSubjectsLoading(true);
       setSubjectsError(false);
+      setSubjectsCachedAt(null);
 
       try {
         const params = new URLSearchParams({
@@ -128,12 +134,11 @@ export default function CoursesPage() {
 
         const subjects = data as string[];
 
+        if (controller.signal.aborted) return;
         setSubjectCodes(subjects);
+        setSubjectsCachedAt(cachedAtFromHeaders(response.headers));
       } catch (error) {
-        if (
-          error instanceof Error &&
-          error.name === "AbortError"
-        ) {
+        if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
           return;
         }
 
@@ -426,6 +431,8 @@ export default function CoursesPage() {
         </div>
 
         <section aria-label="Search results" className="mt-6">
+          {!subjectsLoading && subjectsCachedAt && <CachedCourseNotice cachedAt={subjectsCachedAt} subjectList className="mb-4" />}
+
           {loading && <StatusMessage>Loading courses…</StatusMessage>}
 
           {!loading && error && (
@@ -435,7 +442,8 @@ export default function CoursesPage() {
             </StatusMessage>
           )}
 
-          {!loading && !error && allCourses.some((course) => course.seatsOpen === null) && (
+          {!loading && !error && cachedAt && <CachedCourseNotice cachedAt={cachedAt} className="mb-4" />}
+          {!loading && !error && !cachedAt && allCourses.some((course) => course.seatsOpen === null) && (
             <p role="status" className="mb-4 rounded-xl border border-[#e5d8ae] bg-[#fff8e6] px-4 py-3 text-sm text-[#805500]">
               Live seat availability is unavailable for some sections. Other course information is still available.
             </p>
@@ -565,7 +573,7 @@ function CourseRow({
               <EligibilityExplanation result={eligibility} />
             </div>
           )}
-          <SectionTable sections={course.sections} />
+          <SectionTable sections={course.sections} campusCode={campusCode} />
 
           <Link
             href={detailsHref}
@@ -579,7 +587,7 @@ function CourseRow({
   );
 }
 
-function SectionTable({ sections }: { sections: Section[] }) {
+function SectionTable({ sections, campusCode }: { sections: Section[]; campusCode: string }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[560px] text-left text-sm">
@@ -598,7 +606,11 @@ function SectionTable({ sections }: { sections: Section[] }) {
             <tr key={section.crn || section.section}>
               <td className="py-2 pr-4 font-mono">{section.crn}</td>
               <td className="py-2 pr-4">{section.section}</td>
-              <td className="py-2 pr-4">{formatInstructors(section)}</td>
+              <td className="py-2 pr-4">
+                {section.instructors.length > 0
+                  ? <InstructorRatings names={section.instructors.map((person) => `${person.firstName} ${person.lastName}`.trim())} campusCode={campusCode} />
+                  : "TBA"}
+              </td>
               <td className="py-2 pr-4">{formatMeetings(section)}</td>
               <td className="py-2">
                 {section.seatsAvailable ?? "Unknown"}
@@ -632,14 +644,6 @@ function StatusMessage({
       {children}
     </p>
   );
-}
-
-function formatInstructors(section: Section): string {
-  if (section.instructors.length === 0) return "TBA";
-
-  return section.instructors
-    .map((person) => `${person.firstName} ${person.lastName}`.trim())
-    .join(", ");
 }
 
 function formatMeetings(section: Section): string {

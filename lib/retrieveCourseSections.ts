@@ -28,7 +28,7 @@ function getDays(meeting: ApiRecord): string {
     .join("");
 }
 
-export async function retrieveCourseSections(query: { termCode: string; subjectCode: string; campusCode: string }) {
+export async function retrieveCourseSectionSnapshot(query: { termCode: string; subjectCode: string; campusCode: string }) {
   const [counts, courseData, descriptionData, instructorData, meetingData, attributeData] = await Promise.all([
     fetchSectionCounts(query),
     fetchUhRecords("courses", query),
@@ -196,5 +196,12 @@ export async function retrieveCourseSections(query: { termCode: string; subjectC
     };
   });
 
-  return combinedCourses;
+  const cacheable = combinedCourses.every((section) => courseMap.has(section.crn) && descriptionMap.has(section.crn));
+  return { data: combinedCourses, complete: !fallback && cacheable, cacheable };
+}
+
+export type RetrievedSection = Awaited<ReturnType<typeof retrieveCourseSectionSnapshot>>["data"][number];
+
+export async function retrieveCourseSections(query: { termCode: string; subjectCode: string; campusCode: string }) {
+  return (await retrieveCourseSectionSnapshot(query)).data;
 }

@@ -97,6 +97,27 @@ model Transcript {
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 }
 
+model Professor {
+  id             String   @id @default(uuid()) @db.Uuid
+  firstName      String   @db.VarChar(100)
+  lastName       String   @db.VarChar(100)
+  campusCode     String?  @db.VarChar(10)
+  rmpId          String?  @unique @db.VarChar(50)
+  rmpSchoolId    String?  @db.VarChar(20)
+  rating         Decimal? @db.Decimal(3, 2)
+  numRatings     Int?
+  wouldTakeAgain Decimal? @db.Decimal(5, 2)
+  difficulty     Decimal? @db.Decimal(3, 2)
+  profileUrl     String?  @db.VarChar(500)
+  lastUpdated    DateTime? @db.Timestamptz(3)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([lastName, firstName])
+  @@index([campusCode])
+  @@index([rmpSchoolId])
+}
+
 /// A student's opt-in to let one friend see which classes they are both eligible for.
 model FriendEligibilityShare {
   id           String     @id @default(uuid()) @db.Uuid
@@ -108,4 +129,11 @@ model FriendEligibilityShare {
 
   @@unique([friendshipId, ownerId])
   @@index([ownerId])
+}
+
+model CourseDataSnapshot {
+  key       String   @id @db.VarChar(80)
+  data      Json
+  fetchedAt DateTime @db.Timestamptz(3)
+  complete  Boolean
 }

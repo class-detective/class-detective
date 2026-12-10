@@ -1,5 +1,6 @@
 "use client";
 
+import CachedCourseNotice from "@/components/CachedCourseNotice";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { courseHref } from "@/lib/courseInfo";
@@ -10,7 +11,7 @@ type SharedCourse = { subject: string; courseNumber: string; title: string; stat
 type Result =
   | ({ status: "not_sharing" } & Sharing)
   | ({ status: "missing_transcript"; missing: "you" | "friend" | "both" } & Sharing)
-  | ({ status: "ready"; courses: SharedCourse[] } & Sharing);
+  | ({ status: "ready"; courses: SharedCourse[]; cachedAt?: string } & Sharing);
 
 const panel = "rounded-2xl border border-[#d4e2d7] bg-white p-5 shadow-sm sm:p-7";
 const primary = "rounded-xl bg-[#21833c] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#176c30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c] disabled:cursor-not-allowed disabled:opacity-50";
@@ -152,6 +153,7 @@ export default function SharedEligibility({ friendId, friendName }: { friendId: 
 
       {bothSharing && data && result && (
         <div className="mt-5" aria-live="polite">
+          {data.status === "ready" && data.cachedAt && <CachedCourseNotice cachedAt={data.cachedAt} className="mb-3" />}
           {data.status === "missing_transcript" ? (
             <p className={note}>
               {data.missing === "friend"

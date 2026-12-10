@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { use, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import CachedCourseNotice from "@/components/CachedCourseNotice";
 import useCourses from "@/components/useCourses";
 import useEligibilityHistory, { type EligibilityHistoryState } from "@/components/useEligibilityHistory";
 import CourseEligibility from "@/components/CourseEligibility";
@@ -69,7 +70,7 @@ export default function CourseInfo({
 }
 
 function CourseInfoContent({ courseKey, subject, termCode, campusCode, semesterLabel }: { courseKey: string; subject: string; termCode: string; campusCode: string; semesterLabel: string }) {
-  const { courses, loading, error } = useCourses(
+  const { courses, loading, error, cachedAt } = useCourses(
     subject,
     termCode,
     campusCode
@@ -100,6 +101,8 @@ function CourseInfoContent({ courseKey, subject, termCode, campusCode, semesterL
         </StatusMessage>
       )}
 
+      {!loading && !error && cachedAt && <CachedCourseNotice cachedAt={cachedAt} className="mt-5" />}
+
       {!loading && !error && !course && (
         <StatusMessage>
           {parseCourseKey(courseKey)?.subject} {parseCourseKey(courseKey)?.courseNumber} is not listed for {semesterLabel} at campus {campusCode}. Choose another semester above or <Link href="/courses" className="font-semibold text-[#278447] hover:underline">browse all courses</Link>.
@@ -111,6 +114,7 @@ function CourseInfoContent({ courseKey, subject, termCode, campusCode, semesterL
           course={course}
           historyState={historyState}
           semesterLabel={semesterLabel}
+          cachedAt={cachedAt}
           termCode={termCode}
           campusCode={campusCode}
         />
@@ -123,6 +127,7 @@ function CourseDetails({
   course,
   historyState,
   semesterLabel,
+  cachedAt,
   termCode,
   campusCode,
 }: {
@@ -130,6 +135,7 @@ function CourseDetails({
   campusCode: string;
   historyState: EligibilityHistoryState;
   semesterLabel: string;
+  cachedAt: string | null;
   course: ReturnType<typeof groupSections<Section>>[number];
 }) {
   const description =
@@ -182,7 +188,7 @@ function CourseDetails({
         </p>
       </header>
 
-      {course.seatsOpen === null && (
+      {!cachedAt && course.seatsOpen === null && (
         <p role="status" className="mt-5 rounded-xl border border-[#e5d8ae] bg-[#fff8e6] px-4 py-3 text-sm text-[#805500]">
           Live seat availability is unavailable for some sections. Other course information is still available.
         </p>
