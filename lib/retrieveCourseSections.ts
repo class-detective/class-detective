@@ -196,7 +196,22 @@ export async function retrieveCourseSectionSnapshot(query: { termCode: string; s
     };
   });
 
-  const cacheable = combinedCourses.every((section) => courseMap.has(section.crn) && descriptionMap.has(section.crn));
+  // A meeting row with blank days/times is valid for asynchronous or TBA sections.
+  // No meeting row at all is ambiguous: the upstream response may be truncated.
+  const hasRequiredRecords = combinedCourses.every((section) =>
+    courseMap.has(section.crn) && descriptionMap.has(section.crn) && meetingMap.has(section.crn)
+  );
+  const sectionIds = new Set(combinedCourses.map((section) => section.crn));
+  // An orphan CRN in another section dataset is evidence that the enrollment
+  // response may be incomplete, even if every returned section has its details.
+  const allSectionsRepresented = [instructorData, courseData, descriptionData, meetingData].every((records) =>
+    records.every((record) => {
+      const crn = getCrn(record);
+      return Boolean(crn) && sectionIds.has(crn);
+    })
+  );
+  const cacheable = hasRequiredRecords && allSectionsRepresented && sectionIds.size === combinedCourses.length;
+  // Do not report partial details as authoritative or replace a known-good cache.
   return { data: combinedCourses, complete: !fallback && cacheable, cacheable };
 }
 

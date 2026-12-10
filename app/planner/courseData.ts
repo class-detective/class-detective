@@ -8,7 +8,7 @@ type CourseResult = Omit<ScheduledCourse, "credits"> & { credits: number | null 
 
 const cacheDuration = 5 * 60 * 1000;
 const cacheLimit = 30;
-export type CourseSearchResult = { courses: CourseResult[]; cachedAt: string | null };
+export type CourseSearchResult = { courses: CourseResult[]; cachedAt: string | null; completeLive: boolean };
 const courseCache = new Map<string, { result: CourseSearchResult; expiresAt: number }>();
 const pendingRequests = new Map<string, Promise<CourseSearchResult>>();
 
@@ -32,9 +32,15 @@ export async function fetchCourses(term: string, subject: string, force = false)
     const params = new URLSearchParams({ termCode: term, subjectCode: normalizedSubject, campusCode: "MAN" });
     const response = await fetch(`/api/courses?${params}`, { cache: "no-store", signal: AbortSignal.timeout(20000) });
     if (!response.ok) throw new Error("Unable to retrieve course data. Try again later.");
-    const courses = readResults(await response.json(), term);
-    const result = { courses, cachedAt: cachedAtFromHeaders(response.headers) };
-    if (courses.length > 0 && !result.cachedAt) {
+    const data: unknown = await response.json();
+    const courses = readResults(data, term);
+    // Absence is meaningful only in a complete, live response for this subject.
+    const completeLive = response.headers.get("X-Course-Data-Source") === "live"
+      && response.headers.get("X-Course-Data-Completeness") === "complete"
+      && Array.isArray(data) && data.length === courses.length
+      && courses.every((course) => course.code.startsWith(`${normalizedSubject} `));
+    const result = { courses, cachedAt: cachedAtFromHeaders(response.headers), completeLive };
+    if (courses.length > 0 && completeLive) {
       courseCache.set(key, { result, expiresAt: Date.now() + cacheDuration });
       if (courseCache.size > cacheLimit) {
         const oldestKey = courseCache.keys().next().value;
@@ -201,17 +207,17 @@ export function latestReferenceTerm(info: PublicationInfo): string {
   return [...info.terms].sort().at(-1) ?? knownPublishedTerm;
 }
 
-export function courseCanBeSelected(courses: PlannedCourse[], candidate: PlannedCourse): boolean {
+export function courseCanBeSelected(courses: PlannedCourse[], candidate: PlannedCourse, replaceScheduled = false): boolean {
   const same = courses.find((course) => course.code === candidate.code);
-  if (same && (same.status !== "provisional" || candidate.status !== "scheduled")) return false;
+  if (same && (candidate.status !== "scheduled" || same.termCode !== candidate.termCode || (same.status === "scheduled" && !replaceScheduled))) return false;
   return !courses.some((course) => course.code !== candidate.code && (
     (candidate.crn !== null && course.crn === candidate.crn) || conflicts(course, candidate)
   ));
 }
 
-export function upsertCourse(courses: PlannedCourse[], candidate: PlannedCourse): PlannedCourse[] {
-  if (!courseCanBeSelected(courses, candidate)) return courses;
+export function upsertCourse(courses: PlannedCourse[], candidate: PlannedCourse, replaceScheduled = false): PlannedCourse[] {
+  if (!courseCanBeSelected(courses, candidate, replaceScheduled)) return courses;
   return courses.some((course) => course.code === candidate.code)
-    ? courses.map((course) => course.code === candidate.code ? candidate : course)
+    ? courses.map((course) => course.code === candidate.code ? { ...candidate, colorIndex: course.colorIndex ?? candidate.colorIndex } : course)
     : [...courses, candidate];
 }
