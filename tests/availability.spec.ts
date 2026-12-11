@@ -5,6 +5,7 @@ import { LoginPage, SignupPage, DashboardPage } from './pages/AuthPages';
 import { PlannerPage } from './pages/PlannerPage';
 import { UploadPage } from './pages/UploadPage';
 import { FriendsPage, FriendPage } from './pages/FriendsPages';
+import { addSharingFriend } from './fixtures/friends';
 
 for (const [name, PageObject] of [
   ['landing', LandingPage], ['about', AboutPage], ['login', LoginPage], ['signup', SignupPage],
@@ -38,7 +39,7 @@ test('dashboard displays authenticated account information', async ({ page, sign
 });
 
 for (const [name, PageObject] of [
-  ['planner', PlannerPage], ['transcript upload', UploadPage], ['friends', FriendsPage], ['individual friend (development preview)', FriendPage],
+  ['planner', PlannerPage], ['transcript upload', UploadPage], ['friends', FriendsPage],
 ] as const) {
   test(`${name} page is available`, async ({ page, signedIn }) => {
     test.info().annotations.push({ type: 'test-account', description: signedIn.fullName });
@@ -47,3 +48,17 @@ for (const [name, PageObject] of [
     await screen.verifyAvailable();
   });
 }
+
+test('individual friend page is available', async ({ page, playwright, baseURL, signedIn, createStudent }) => {
+  test.info().annotations.push({ type: 'test-account', description: signedIn.fullName });
+  const friend = createStudent('Alex Availability');
+  const friendSession = await playwright.request.newContext({ baseURL });
+  try {
+    await addSharingFriend(page, friendSession, friend);
+    const screen = new FriendPage(page, friend.fullName);
+    await screen.goto();
+    await screen.verifyAvailable();
+  } finally {
+    await friendSession.dispose();
+  }
+});

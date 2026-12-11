@@ -36,13 +36,20 @@ export class FriendRequestsPage extends BasePage {
   }
 }
 
+/** A real friend's page, opened from the Friends list (see tests/fixtures/friends.ts). */
 export class FriendPage extends BasePage {
-  constructor(page: Page) {
-    super(page, '/friends/alex-morgan--alex', 'Alex Morgan');
+  constructor(page: Page, private readonly friendName: string) {
+    super(page, '/friends', friendName);
+  }
+
+  async goto() {
+    await super.goto();
+    await this.page.getByRole('link', { name: `View ${this.friendName}'s friend page` }).click();
   }
 
   async verifyAvailable() {
-    await super.verifyAvailable();
+    await expect(this.page.getByRole('heading', { level: 1, name: this.friendName, exact: true })).toBeVisible();
+    await expect(this.page).toHaveURL(/\/friends\/[^/]+--[0-9a-f-]{36}$/);
     await expect(this.page.getByRole('heading', { name: 'Weekly Schedule', exact: true })).toBeVisible();
     await expect(this.page.getByRole('heading', { name: 'Plan sharing', exact: true })).toBeVisible();
   }
@@ -59,7 +66,7 @@ export class FriendPage extends BasePage {
     await this.page.getByLabel('Semester to share', { exact: true }).selectOption('Spring 2027');
     await this.page.getByRole('button', { name: 'Share plan', exact: true }).click();
     await this.page.getByRole('dialog').getByRole('button', { name: 'Share plan', exact: true }).click();
-    await expect(this.page.getByText('Your Spring 2027 plan is now shared with Alex.', { exact: true })).toBeVisible();
+    await expect(this.page.getByText(`Your Spring 2027 plan is now shared with ${this.friendName.split(' ')[0]}.`, { exact: true })).toBeVisible();
     await this.page.getByRole('button', { name: 'Stop sharing', exact: true }).click();
     await this.page.getByRole('dialog').getByRole('button', { name: 'Stop sharing', exact: true }).click();
     await expect(this.page.getByText('Sharing stopped for Spring 2027.', { exact: true })).toBeVisible();
