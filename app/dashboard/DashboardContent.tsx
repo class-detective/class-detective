@@ -274,7 +274,7 @@ function DashboardOverview({ profile: initialProfile }: { profile: AccountProfil
           ) : !academic.state.data.hasTranscript ? (
             <p className="mt-5 text-sm text-[#516f62]">No transcript saved yet. Upload a transcript to see your academic history.</p>
           ) : academic.state.data.completedCourses.length === 0 ? (
-            <p className="mt-5 text-sm text-[#516f62]">Your saved transcript contains no completed courses yet.</p>
+            <p className="mt-5 text-sm text-[#516f62]">Your saved transcript contains no passed courses yet.</p>
           ) : (
             <>
               <ul className="mt-5 divide-y divide-[#e5eee7]">
@@ -291,6 +291,7 @@ function DashboardOverview({ profile: initialProfile }: { profile: AccountProfil
               {academic.state.data.completedCourses.length > previewLimit && <p className="mt-2 text-sm text-[#516f62]">Showing {previewLimit} of {academic.state.data.completedCourses.length} completed courses.</p>}
             </>
           )}
+          {history?.hasTranscript && <p className="mt-3 text-xs text-[#516f62]">Each passed course code is counted once. View Academic History for every attempt.</p>}
           {history && history.inProgressCount > 0 && <p className="mt-4 text-sm text-[#516f62]">{history.inProgressCount} {history.inProgressCount === 1 ? "course" : "courses"} in progress. View your academic history for the full record.</p>}
         </section>
 

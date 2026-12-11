@@ -17,6 +17,7 @@ try {
 after(() => rmSync(out, { recursive: true, force: true }));
 const load = async file => (await import(pathToFileURL(join(out, file)).href)).default;
 const { isAcademicTranscript, toAcademicTranscript, transcriptFileName, MAX_TRANSCRIPT_COURSES } = await load("lib/transcriptValidation.js");
+const { academicStatus, academicCourseKey, uniquePassedCourses } = await load("lib/academicGrades.js");
 const { academicCourseHref, groupCourses, filterCourses, summarizeCourses } = await load("app/academic-history/historyData.js");
 const { readAcademicSummary, readFriendsSummary, readSavedPlans } = await load("app/dashboard/dashboardData.js");
 const { isSemesterPlanList, getPlanValidationError, MAX_SEMESTERS, MAX_COURSES_PER_SEMESTER } = await load("app/planner/planValidation.js");
@@ -50,7 +51,58 @@ test("academic history preserves retakes and sorts terms newest first", () => {
   assert.deepEqual(groupCourses(courses).map(group => group.term), ["Fall 2026", "Spring 2026", "Fall 2025"]);
   assert.deepEqual(filterCourses(courses, "ics211", "all"), [older, newer]);
   assert.deepEqual(filterCourses(courses, "", "in_progress"), [current]);
-  assert.deepEqual(summarizeCourses(courses), { total: 3, completed: 2, inProgress: 1, credits: 11 });
+  assert.deepEqual(summarizeCourses(courses), { total: 3, completed: 1, inProgress: 1, credits: 11, counts: { passed: 1, failed: 1, withdrawn: 0, incomplete: 0, in_progress: 1, audit: 0, pending: 0, unknown: 0 } });
+});
+
+test("academic grades distinguish outcomes without changing stored transcript status", () => {
+  const cases = {
+    passed: ["A+", "a-", "B", "C-", "D+", "D", "D-", " CR ", "P", "S", "CE"],
+    failed: ["F", "NC", "NP", "U"],
+    withdrawn: ["W", "WP", "WF"],
+    incomplete: ["I", "IF", "I/F", "I/B+", "I / NC"],
+    in_progress: ["***"],
+    audit: ["L", "AU"],
+    pending: ["RD", "N"],
+    unknown: ["", null, "NG", "X", "A*"],
+  };
+  for (const [status, grades] of Object.entries(cases)) {
+    for (const grade of grades) assert.equal(academicStatus(course({ grade })), status, String(grade));
+  }
+  assert.equal(academicStatus(course({ grade: null, status: "in_progress" })), "in_progress");
+  assert.equal(academicStatus(course({ grade: "W", status: "in_progress" })), "withdrawn");
+  assert.equal(academicStatus(course({ grade: "B", status: "in_progress" })), "passed");
+});
+
+test("history and dashboard count unique passed codes while retaining all attempts", () => {
+  const first = course({ term: "Fall 2024", grade: "C" });
+  const latest = course({ term: "Fall 2025", subject: " ics ", courseNumber: "2110", grade: "A" });
+  const failedRetake = course({ term: "Fall 2026", grade: "F" });
+  const ongoing = course({ term: "Spring 2027", grade: null, status: "in_progress" });
+  const transfer = course({ subject: "ENG", courseNumber: "100", grade: "CR", level: "Transfer" });
+  const other = ["W", "I/F", "NC", "RD", "L", null].map((grade, index) => course({ courseNumber: String(300 + index), grade }));
+  const lab = course({ courseNumber: "211L", grade: "D" });
+  const courses = [first, latest, failedRetake, ongoing, transfer, ...other, lab];
+  assert.equal(academicCourseKey(latest), "ICS 211");
+  assert.equal(academicCourseKey(lab), "ICS 211L");
+  assert.deepEqual(uniquePassedCourses(courses), [transfer, lab, latest]);
+  const summary = summarizeCourses(courses);
+  assert.equal(summary.total, 12);
+  assert.equal(summary.completed, 3);
+  assert.equal(summary.inProgress, 1);
+  assert.equal(summary.credits, 48);
+  assert.equal(summary.counts.passed, 4);
+  assert.equal(summary.counts.failed, 2);
+  assert.deepEqual(filterCourses(courses, "", "failed"), [failedRetake, other[2]]);
+  assert.deepEqual(filterCourses(courses, "", "withdrawn"), [other[0]]);
+  assert.deepEqual(filterCourses(courses, "", "incomplete"), [other[1]]);
+  assert.deepEqual(filterCourses(courses, "", "unknown"), [other[5]]);
+  assert.equal(filterCourses(courses, "", "all").length, courses.length);
+  const dashboard = readAcademicSummary({ transcript: { transcript: { courses } } });
+  assert.equal(dashboard.completedCourses.length, summary.completed);
+  assert.equal(dashboard.inProgressCount, 1);
+  assert.equal(dashboard.completedCourses.find(item => item.code === "ICS 211").term, "Fall 2025");
+  assert.equal(dashboard.completedCourses.find(item => item.code === "ENG 100").transfer, true);
+  assert.equal(courses[0], first);
 });
 
 test("dashboard distinguishes no transcript from invalid transcript data", () => {

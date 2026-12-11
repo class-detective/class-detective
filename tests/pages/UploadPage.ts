@@ -17,7 +17,7 @@ export class UploadPage extends BasePage {
     await expect(fileInput).toHaveAttribute('data-hydrated', 'true');
     await fileInput.setInputFiles(resolve('tests/fixtures/transcript.csv'));
     await expect(this.page.getByText('CSV converted', { exact: true })).toBeVisible();
-    await expect(this.page.getByRole('row').filter({ hasText: 'ICS 111' })).toContainText('Completed');
+    await expect(this.page.getByRole('row').filter({ hasText: 'ICS 111' })).toContainText('Passed');
     await expect(this.page.getByRole('row').filter({ hasText: 'ICS 111' })).toContainText('Introduction to Computer Science');
   }
 

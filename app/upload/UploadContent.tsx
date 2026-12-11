@@ -1,5 +1,7 @@
 "use client";
 
+import AcademicStatusBadge from "@/components/AcademicStatusBadge";
+import { academicCounts } from "@/lib/academicGrades";
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode } from "react";
 import { convertCsvToTranscript, type Transcript } from "../../scripts/transcript-converter.mjs";
@@ -58,8 +60,7 @@ type ResultsProps = {
 
 function Results({ transcript, source, account, hasSaved, saveState, removing, onSave }: ResultsProps) {
   const courses = transcript.courses;
-  const completed = courses.filter((course) => course.status === "completed").length;
-  const credits = courses.reduce((total, course) => total + course.credits, 0);
+  const { completed, credits } = academicCounts(courses);
   return (
     <section aria-labelledby="results-heading" className={panel}>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -71,13 +72,14 @@ function Results({ transcript, source, account, hasSaved, saveState, removing, o
         <p className="mt-3 text-sm text-[#516f62]">Review these courses for accuracy before saving them to your profile.</p>
       </div>
       <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {[["Total courses", courses.length], ["Marked completed", completed], ["Credits listed", Number(credits.toFixed(2))]].map(([label, value]) => (
+        {[["Course records", courses.length], ["Completed courses", completed], ["Credits listed", credits]].map(([label, value]) => (
           <div key={label} className="rounded-xl bg-[#edf5ee] p-4">
             <p className="text-sm text-[#516f62]">{label}</p>
             <p className="mt-1 text-2xl font-extrabold text-[#17382e]">{value}</p>
           </div>
         ))}
       </div>
+      <p className="mt-2 text-xs text-[#516f62]">Completed courses count each passed course code once. Credits listed include all records.</p>
       <div className="mt-5 overflow-x-auto rounded-xl border border-[#d4e2d7]">
         <table className="w-full min-w-[580px] text-left text-sm">
           <thead className="bg-[#edf5ee] text-[#17382e]">
@@ -90,7 +92,7 @@ function Results({ transcript, source, account, hasSaved, saveState, removing, o
                 <td className="px-4 py-3">{course.term}</td>
                 <td className="px-4 py-3">{course.credits}</td>
                 <td className="px-4 py-3">{course.grade ?? "—"}</td>
-                <td className="px-4 py-3"><span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${course.status === "in_progress" ? "bg-amber-50 text-amber-900" : "bg-[#e4f3e6] text-[#215735]"}`}>{course.status === "in_progress" ? "In progress" : "Completed"}</span></td>
+                <td className="px-4 py-3"><AcademicStatusBadge course={course} /></td>
               </tr>
             ))}
           </tbody>

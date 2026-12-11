@@ -1,3 +1,5 @@
+import { academicCourseKey, academicStatus, uniquePassedCourses } from "../../lib/academicGrades";
+import type { TranscriptCourse } from "../../scripts/transcript-converter.mjs";
 import type { Student } from "../friends/friendData";
 import type { SemesterPlan } from "../planner/types";
 import { isSemesterPlanList } from "../planner/planValidation";
@@ -24,12 +26,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function termOrder(term: string): number {
-  const match = /^(Spring|Summer|Fall|Winter)\s+(\d{4})(?:\/\d{4})?$/i.exec(term.trim());
-  if (!match) return -1;
-  return Number(match[2]) * 4 + ["spring", "summer", "fall", "winter"].indexOf(match[1].toLowerCase());
-}
-
 export function readAcademicSummary(value: unknown): AcademicSummary {
   if (!isRecord(value) || !("transcript" in value)) throw new Error("Invalid transcript response.");
   if (value.transcript === null) return { hasTranscript: false, completedCourses: [], inProgressCount: 0 };
@@ -37,21 +33,22 @@ export function readAcademicSummary(value: unknown): AcademicSummary {
   if (!isRecord(saved) || !isRecord(saved.transcript) || !Array.isArray(saved.transcript.courses)) {
     throw new Error("Invalid transcript courses.");
   }
-  const completedCourses: CompletedCourse[] = [];
-  let inProgressCount = 0;
+  const courses: Pick<TranscriptCourse, "subject" | "courseNumber" | "title" | "term" | "grade" | "status" | "level">[] = [];
   for (const course of saved.transcript.courses) {
     if (!isRecord(course) || typeof course.subject !== "string" || typeof course.courseNumber !== "string" ||
       typeof course.title !== "string" || typeof course.term !== "string" ||
+      (course.grade !== null && typeof course.grade !== "string") ||
       (course.status !== "completed" && course.status !== "in_progress")) {
       throw new Error("Invalid transcript course.");
     }
-    if (course.status === "in_progress") {
-      inProgressCount++;
-    } else {
-      completedCourses.push({ code: `${course.subject} ${course.courseNumber}`, name: course.title, term: course.term, ...(typeof course.level === "string" && course.level.trim().toLowerCase() === "transfer" ? { transfer: true } : {}) });
-    }
+    courses.push({ subject: course.subject, courseNumber: course.courseNumber, title: course.title, term: course.term,
+      grade: course.grade, status: course.status, level: typeof course.level === "string" ? course.level : "" });
   }
-  completedCourses.sort((a, b) => termOrder(b.term) - termOrder(a.term));
+  const inProgressCount = courses.filter(course => academicStatus(course) === "in_progress").length;
+  const completedCourses = uniquePassedCourses(courses).map(course => ({
+    code: academicCourseKey(course), name: course.title, term: course.term,
+    ...(course.level.trim().toLowerCase() === "transfer" ? { transfer: true } : {}),
+  }));
   return { hasTranscript: true, completedCourses, inProgressCount };
 }
 

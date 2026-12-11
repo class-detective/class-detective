@@ -1,5 +1,7 @@
 "use client";
 
+import AcademicStatusBadge from "@/components/AcademicStatusBadge";
+import { academicStatuses } from "@/lib/academicGrades";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -69,7 +71,7 @@ export default function AcademicHistoryContent() {
         <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-6 py-12 sm:px-8 sm:py-14 lg:flex-row lg:items-center lg:justify-between lg:px-16">
           <div>
             <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">Academic History</h1>
-            <p className="mt-3 max-w-[720px] text-base leading-relaxed text-[#516f62] sm:text-lg">Review the completed and in-progress courses saved to your profile.</p>
+            <p className="mt-3 max-w-[720px] text-base leading-relaxed text-[#516f62] sm:text-lg">Review your course attempts, grades, and academic progress.</p>
           </div>
         </div>
       </section>
@@ -103,14 +105,14 @@ export default function AcademicHistoryContent() {
             </section>
 
             <section aria-label="Academic summary" className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-              {[["Total courses", summary.total], ["Completed courses", summary.completed], ["In-progress courses", summary.inProgress], ["Credits listed", summary.credits]].map(([label, value]) => (
+              {[["Course records", summary.total], ["Completed courses", summary.completed], ["In-progress courses", summary.inProgress], ["Credits listed", summary.credits]].map(([label, value]) => (
                 <div key={label} className={`${panel} px-5 py-5`}>
                   <p className="text-3xl font-extrabold tabular-nums">{value}</p>
                   <p className="mt-1.5 text-sm font-semibold text-[#516f62]">{label}</p>
                 </div>
               ))}
             </section>
-            <p className="mt-3 text-xs leading-relaxed text-[#516f62]">Counts and credits reflect the imported course records, including repeats and in-progress courses where applicable. They do not represent an official degree audit or earned-credit total.</p>
+            <p className="mt-3 text-xs leading-relaxed text-[#516f62]">Completed courses count each passed course code once. All attempts remain in your history. Credits listed include all records, not just earned credits.</p>
 
             <section className={`${panel} mt-8 p-5 sm:p-7`} aria-labelledby="history-courses-title">
               <h2 id="history-courses-title" className="text-2xl font-extrabold tracking-tight">Courses by Semester</h2>
@@ -123,8 +125,7 @@ export default function AcademicHistoryContent() {
                 <label className="text-sm font-semibold text-[#516f62]">Course status
                   <select value={filter} onChange={(event) => setFilter(event.target.value as HistoryFilter)} className="mt-1.5 block w-full rounded-xl border border-[#b7cdbd] bg-white px-4 py-2.5 font-normal text-[#102e25] focus-visible:outline-2 focus-visible:outline-[#21833c]">
                     <option value="all">All courses</option>
-                    <option value="completed">Completed</option>
-                    <option value="in_progress">In progress</option>
+                    {Object.entries(academicStatuses).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
                   </select>
                 </label>
               </div>
@@ -156,7 +157,7 @@ export default function AcademicHistoryContent() {
                                 <td className="px-4 py-3">{href ? <Link href={href} className="block rounded-sm text-[#236a3c] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]">{courseName}</Link> : <div>{courseName}</div>}{/* Phones fold credits and grade into this cell instead of scrolling sideways. */}<p className="mt-1 text-xs text-[#21443a] sm:hidden"><span className="tabular-nums">{course.credits}</span> {course.credits === 1 ? "credit" : "credits"} · Grade <span className="font-semibold">{course.grade || "—"}</span></p>{course.level.toLowerCase() === "transfer" && <span className="mt-2 inline-block rounded-full bg-[#edf5ee] px-2 py-0.5 text-xs font-semibold text-[#516f62]">Transfer</span>}</td>
                                 <td className="hidden px-4 py-3 tabular-nums sm:table-cell">{course.credits}</td>
                                 <td className="hidden px-4 py-3 font-semibold sm:table-cell">{course.grade || "—"}</td>
-                                <td className="px-4 py-3"><span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${course.status === "in_progress" ? "bg-amber-50 text-amber-900" : "bg-[#e4f3e6] text-[#215735]"}`}>{course.status === "in_progress" ? "In progress" : "Completed"}</span></td>
+                                <td className="whitespace-nowrap px-4 py-3"><AcademicStatusBadge course={course} /></td>
                               </tr>
                               );
                             })}
