@@ -1,7 +1,10 @@
 // Helpers for the course info page (/courses/ICS-314).
 
 export function normalizeCourseNumber(value: string): string {
-  return value.trim().toUpperCase().replace(/^(\d{3}[A-Z]?)0$/, "$1");
+  const normalized = value.trim().toUpperCase();
+  return /^(\d{3}[A-Z])\d$/.test(normalized) || /^\d{4}$/.test(normalized)
+    ? normalized.slice(0, -1)
+    : normalized;
 }
 
 /** "ICS-314" -> { subject: "ICS", courseNumber: "314" } */
