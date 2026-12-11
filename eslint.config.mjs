@@ -16,7 +16,6 @@ const eslintConfig = defineConfig([
     "blob-report/**",
     "lib/generated/prisma/**",
     "lib/generatedPrerequisiteParser.ts",
-    "lib/generatedPrerequisiteParser.js",
   ]),
 ]);
 

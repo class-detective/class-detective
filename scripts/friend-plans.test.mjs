@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const out = mkdtempSync(join(tmpdir(), "class-detective-friend-plans-"));
 const base = resolve(dirname(fileURLToPath(import.meta.url)), "../app/friends/[id]");
 try {
-  execFileSync(process.execPath, [fileURLToPath(import.meta.resolve("typescript/bin/tsc")), "--strict", "--skipLibCheck", "--target", "ES2022", "--module", "commonjs", "--typeRoots", dirname(dirname(fileURLToPath(import.meta.resolve("@types/node/package.json")))), "--outDir", out, ...["comparison.ts", "friendPlanService.ts", "mockFriendPlanService.ts", "planAdapter.ts", "previewData.ts", "friendPlanLoader.ts", "friendPlanClient.ts"].map(f => join(base, f))], { stdio: "inherit" });
+  execFileSync(process.execPath, [fileURLToPath(import.meta.resolve("typescript/bin/tsc")), "--strict", "--skipLibCheck", "--target", "ES2022", "--module", "commonjs", "--typeRoots", dirname(dirname(fileURLToPath(import.meta.resolve("@types/node/package.json")))), "--outDir", out, ...["comparison.ts", "friendPlanService.ts", "planAdapter.ts", "friendPlanClient.ts"].map(f => join(base, f))], { stdio: "inherit" });
 } catch (error) {
   rmSync(out, { recursive: true, force: true });
   throw error;
@@ -18,18 +18,14 @@ after(() => rmSync(out, { recursive: true, force: true }));
 const loadModule = async file => (await import(pathToFileURL(join(out, file)).href)).default;
 const { sameSection, alignCourses, buildComparison, sharedGaps } = await loadModule("comparison.js");
 const { sortedSemesters, preferredSemester, comparisonSemesters, friendRouteKey, resolveFriendRouteKey } = await loadModule("friendPlanService.js");
-const { createMockFriendPlanService } = await loadModule("mockFriendPlanService.js");
 const { adaptPlannerSemester, adaptPlannerPlans, adaptMeeting, parseMeetingTime, plannerTermCode } = await loadModule("planAdapter.js");
-const { getFriendPreview } = await loadModule("previewData.js");
 const { createFriendPlanService } = await loadModule("friendPlanClient.js");
-const { loadFriendPlans } = await loadModule("friendPlanLoader.js");
 
 const course = (code, sectionId, start, end, day = "Mon") => ({ code, name: code, sectionId, meetings: start === undefined ? [] : [{ day, start, end }] });
 const own = [course("ICS 311", "a", 540, 600), course("ICS 321", "b", 780, 840)];
 const friend = [course("MATH 241", "c", 600, 650), course("ICS 321", "b", 780, 840)];
 const profile = { id: "alpha", name: "Alex Morgan", major: "Computer Science" };
 const snapshot = { profile, ownPlans: { "Spring 2027": { courses: own, published: true }, "Fall 2028": { courses: [], published: false } }, sharedPlans: { "Spring 2027": { courses: friend, published: true }, "Summer 2029": { courses: [], published: false } }, sharingPermissions: [] };
-const mock = (options = {}) => createMockFriendPlanService(snapshot, { latencyMs: 0, ...options });
 const scheduled = { status: "scheduled", termCode: "202730", crn: "12345", section: "001", code: "ics 311", name: "Algorithms", meetings: [{ days: "M W F", startTime: "9:00 AM", endTime: "9:50 AM", startDate: "2027-01-11", endDate: "2027-05-01" }] };
 const spring = { term: "Spring", year: 2027, courses: [scheduled] };
 
@@ -74,12 +70,6 @@ test("stable IDs distinguish duplicate names and survive renames", () => {
   assert.equal(resolveFriendRouteKey("alpha", [profile]).id, "alpha");
   assert.equal(resolveFriendRouteKey("alex--unknown", [profile]), null);
 });
-test("preserves legacy preview links", () => {
-  assert.equal(getFriendPreview("alex").profile.id, "alex");
-  assert.equal(getFriendPreview("alex-morgan").profile.id, "alex");
-  assert.equal(getFriendPreview("alex-morgan--alex").profile.id, "alex");
-  assert.equal(getFriendPreview("unknown"), null);
-});
 test("adapts real Planner-style day and time fields and term-scoped CRNs", () => {
   const result = adaptPlannerSemester(spring, new Set(["202730"]));
   assert.equal(result.courses[0].sectionId, "202730:12345");
@@ -106,44 +96,12 @@ test("parses noon and midnight and ignores asynchronous or invalid meeting times
   assert.equal(parseMeetingTime("12:90 PM"), null);
   assert.deepEqual(adaptMeeting({ days: "ASYNC", startTime: "", endTime: "", startDate: "", endDate: "" }), []);
 });
-test("sharing is private by default, per semester, and independent of incoming access", async () => {
-  const service = mock();
-  assert.deepEqual((await service.getSnapshot("alpha")).sharingPermissions, []);
-  assert.deepEqual(await service.sharePlan("alpha", "Fall 2028"), ["Fall 2028"]);
-  assert.deepEqual((await service.getSnapshot("alpha")).sharedPlans, snapshot.sharedPlans);
-  assert.deepEqual(await service.sharePlan("alpha", "Spring 2027"), ["Fall 2028", "Spring 2027"]);
-  assert.deepEqual(await service.stopSharingPlan("alpha", "Fall 2028"), ["Spring 2027"]);
-});
-test("rejects unknown friends and plans not owned by the viewer", async () => {
-  const service = mock();
-  await assert.rejects(service.sharePlan("beta", "Spring 2027"));
-  await assert.rejects(service.sharePlan("alpha", "Summer 2029"));
-  assert.deepEqual((await service.getSnapshot("alpha")).sharingPermissions, []);
-});
-test("duplicate submissions are idempotent and mock instances stay isolated", async () => {
-  const service = mock();
-  await Promise.all([service.sharePlan("alpha", "Spring 2027"), service.sharePlan("alpha", "Spring 2027")]);
-  assert.deepEqual((await service.getSnapshot("alpha")).sharingPermissions, ["Spring 2027"]);
-  assert.deepEqual((await mock().getSnapshot("alpha")).sharingPermissions, []);
-});
-test("failed requests do not update permissions; returned data is isolated", async () => {
-  let fail = true;
-  const service = mock({ beforeRequest: () => { if (fail) throw Error("Network unavailable"); } });
-  await assert.rejects(service.sharePlan("alpha", "Spring 2027"));
-  fail = false;
-  const result = await service.getSnapshot("alpha");
-  assert.deepEqual(result.sharingPermissions, []);
-  result.ownPlans["Spring 2027"].courses.length = 0;
-  assert.equal((await service.getSnapshot("alpha")).ownPlans["Spring 2027"].courses.length, 2);
-  assert.deepEqual(await service.sharePlan("alpha", "Spring 2027"), ["Spring 2027"]);
-});
-
 const apiFriendId = "12345678-1234-4234-8234-123456789abc";
 const apiSnapshot = { ...snapshot, profile: { ...profile, id: apiFriendId } };
 const apiPath = `/api/friends/${apiFriendId}/plans`;
 const jsonResponse = (data, status = 200) => new Response(JSON.stringify(data), { status });
 
-test("production never loads fictional profiles or permits simulated sharing", async () => {
+test("never simulates sharing, in production or development", async () => {
   const before = process.env.NODE_ENV;
   const calls = [];
   const fetcher = async (url, options) => {
@@ -151,20 +109,18 @@ test("production never loads fictional profiles or permits simulated sharing", a
     return jsonResponse({ error: "This friend could not be found." }, 404);
   };
   try {
-    process.env.NODE_ENV = "production";
-    assert.equal(await loadFriendPlans("viewer", "alex"), null);
-    const service = createFriendPlanService(snapshot, fetcher);
-    await assert.rejects(service.getSnapshot("alpha"), /This friend could not be found/);
-    await assert.rejects(service.sharePlan("alpha", "Spring 2027"), /This friend could not be found/);
+    for (const mode of ["production", "development"]) {
+      process.env.NODE_ENV = mode;
+      const service = createFriendPlanService(snapshot, fetcher);
+      await assert.rejects(service.getSnapshot("alpha"), /This friend could not be found/);
+      await assert.rejects(service.sharePlan("alpha", "Spring 2027"), /This friend could not be found/);
+    }
     assert.deepEqual(calls, [
       { url: "/api/friends/alpha/plans", method: "GET" },
       { url: "/api/friends/alpha/plans", method: "POST" },
+      { url: "/api/friends/alpha/plans", method: "GET" },
+      { url: "/api/friends/alpha/plans", method: "POST" },
     ]);
-    process.env.NODE_ENV = "development";
-    assert.equal((await loadFriendPlans("viewer", "alex")).profile.id, "alex");
-    assert.equal(await loadFriendPlans("", "alex"), null);
-    assert.deepEqual(await createFriendPlanService(snapshot, fetcher).sharePlan("alpha", "Spring 2027"), ["Spring 2027"]);
-    assert.equal(calls.length, 2);
   } finally {
     if (before === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = before;
