@@ -65,6 +65,15 @@ function toProfile(user: { id: string; fullName: string | null; major: string | 
   };
 }
 
+export async function getFriendProfile(viewerId: string, friendId: string): Promise<FriendProfile | null> {
+  if (!await getAcceptedFriendship(viewerId, friendId)) return null;
+  const friend = await getPrismaClient().user.findUnique({
+    where: { id: friendId },
+    select: { id: true, fullName: true, major: true },
+  });
+  return friend ? toProfile(friend) : null;
+}
+
 export async function getFriendPlanSnapshot(viewerId: string, friendId: string): Promise<FriendPlanSnapshot | null> {
   const friendship = await getAcceptedFriendship(viewerId, friendId);
   if (!friendship) return null;

@@ -130,3 +130,18 @@ for (const width of [1280, 1024, 320]) {
     await expect(page.getByRole('button', { name: /ICS 314.*Software Engineering I/ })).toHaveCount(0);
   });
 }
+
+
+test('Course Browse can look up a department missing from the returned index', async ({ page }) => {
+  await mockCourses(page);
+  await page.route(/\/api\/courses(?:\?.*)?$/, route => {
+    const subject = new URL(route.request().url()).searchParams.get('subjectCode');
+    return route.fulfill({ json: subject === 'VIET' ? [{ ...section('1020', 'Elementary Vietnamese II', '33333'), subject: 'VIET' }] : [] });
+  });
+  await page.goto('/courses');
+  await page.getByRole('button', { name: 'Department: ICS', exact: true }).click();
+  await page.getByRole('searchbox', { name: 'Search subject codes' }).fill('VIET');
+  await page.getByRole('option', { name: 'Search for VIET', exact: true }).click();
+  await expect(page.getByRole('button', { name: /VIET 102.*Elementary Vietnamese II/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Department: VIET', exact: true })).toBeVisible();
+});

@@ -1,5 +1,7 @@
 "use client";
 
+import { notifyAccountChange, PLANS_CHANGED } from "@/lib/accountRefresh";
+
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { PlannedCourse, SemesterPlan, Term } from "./types";
@@ -186,7 +188,7 @@ type SemesterCardProps = {
 function SemesterCard({ semester, initialCourse, history, onAddCourse, onRemoveCourse, onRemoveSemester, onChangeColor }: SemesterCardProps) {
   const [error, setError] = useState("");
   const [selectionError, setSelectionError] = useState("");
-  const [searchInput, setSearchInput] = useState(() => ({ subject: initialCourse?.split(" ")[0] ?? "", value: initialCourse ?? "", expand: false, browseAll: false }));
+  const [searchInput, setSearchInput] = useState(() => ({ subject: initialCourse?.split(" ")[0] ?? "", value: initialCourse ?? "", expand: false }));
   const searchVersion = useRef(0);
   const [departmentList, setDepartmentList] = useState<{ term: string; codes: string[]; cachedAt: string | null; failed: boolean } | null>(null);
   const [departmentAttempt, setDepartmentAttempt] = useState(0);
@@ -280,9 +282,9 @@ function SemesterCard({ semester, initialCourse, history, onAddCourse, onRemoveC
     return () => { active = false; };
   }, [checking, sourceTerm, departmentAttempt]);
 
-  function updateSearch(value: string, expand = false, subject = searchInput.subject, browseAll = false) {
+  function updateSearch(value: string, expand = false, subject = searchInput.subject) {
     searchVersion.current += 1;
-    setSearchInput({ subject, value, expand, browseAll });
+    setSearchInput({ subject, value, expand });
     setResults([]);
     setCachedAt(null);
     setSearchCompleteLive(false);
@@ -290,12 +292,12 @@ function SemesterCard({ semester, initialCourse, history, onAddCourse, onRemoveC
     setSearched(false);
     setError("");
     setSelectionError("");
-    setLoading((browseAll || Boolean(value.trim())) && plannerSearch(subject, value, expand) !== null);
+    setLoading(plannerSearch(subject, value, expand) !== null);
   }
 
   useEffect(() => {
     const match = plannerSearch(searchInput.subject, searchInput.value, searchInput.expand);
-    if (checking || !match || (!searchInput.browseAll && !searchInput.value.trim())) return;
+    if (checking || !match) return;
 
     const version = searchVersion.current;
     let active = true;
@@ -489,7 +491,6 @@ function SemesterCard({ semester, initialCourse, history, onAddCourse, onRemoveC
               <input type="search" value={searchInput.value} onChange={(event) => updateSearch(event.target.value)} disabled={checking} placeholder="Search courses..." maxLength={100} className={`${inputClass} mt-1`} />
             </label>
           </div>
-          {!checking && searchInput.subject && !searchInput.value.trim() && !searchInput.browseAll && <button type="button" disabled={!plannerSearch(searchInput.subject, "")} onClick={() => updateSearch("", false, searchInput.subject, true)} className="mt-2 min-h-10 text-xs font-semibold text-[#236a3c] underline underline-offset-2 disabled:opacity-50">Browse all courses in department</button>}
           {departmentFailed && <p className="mt-2 text-xs text-[#80590d]">Departments could not be loaded. Enter a department code manually or <button type="button" className="font-semibold underline" onClick={() => { setDepartmentList(null); setDepartmentAttempt((attempt) => attempt + 1); }}>retry loading departments</button>.</p>}
           {currentDepartments?.cachedAt && <CachedCourseNotice cachedAt={currentDepartments.cachedAt} subjectList className="mt-3" />}
           {!published && !checking && <p className="mt-2 text-xs text-[#516f62]">Departments and courses are based on {termLabel(referenceTerm)} reference offerings.</p>}
@@ -497,7 +498,7 @@ function SemesterCard({ semester, initialCourse, history, onAddCourse, onRemoveC
           {selectionError && <div role="alert" className="mt-2 flex items-center gap-2 text-sm text-[#a33d3d]"><DismissNotification onDismiss={() => setSelectionError("")} label="Dismiss course validation message" /><span>{selectionError}</span></div>}
           {(checking || loading) && <p role="status" className="mt-2 text-sm text-[#516f62]">{checking ? "Checking schedule..." : "Searching..."}</p>}
           {!checking && !searchInput.subject && !plannerSearch("", searchInput.value) && <p className="mt-2 text-xs text-[#516f62]">Select a department to search by number or title, or enter a full course code such as ICS 314.</p>}
-          {error && <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-[#a33d3d]"><p role="alert">{error}</p><button type="button" onClick={() => updateSearch(searchInput.value, searchInput.expand, searchInput.subject, searchInput.browseAll)} className="font-semibold underline underline-offset-2">Retry</button></div>}
+          {error && <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-[#a33d3d]"><p role="alert">{error}</p><button type="button" onClick={() => updateSearch(searchInput.value, searchInput.expand, searchInput.subject)} className="font-semibold underline underline-offset-2">Retry</button></div>}
           {searched && !loading && !error && cachedAt && <CachedCourseNotice cachedAt={cachedAt} className="mt-3" />}
           {searched && searchInput.expand && resultMode === "published" && !searchCompleteLive && semester.courses.some((course) => course.status === "scheduled" && course.code === searchInput.value) && <p role="status" className="mt-3 text-sm text-[#79663f]">Live, complete course data is required to replace a saved section. Try again when current data is available.</p>}
           {searched && results.length === 0 && <p role="status" className="mt-3 text-sm text-[#516f62]">{resultMode === "reference" ? "No matching courses found in the reference schedule." : searchCompleteLive ? "No matching sections returned for this published semester." : "No matching sections could be confirmed with the available data."}</p>}
@@ -637,6 +638,9 @@ export default function PlannerContent({ target = null }: { target?: PlannerTarg
 
   useEffect(() => {
     let active = true;
+    const dirty = () => saveInProgressRef.current || (lastSavedPlanRef.current !== "" && JSON.stringify(latestPlanRef.current) !== lastSavedPlanRef.current);
+    if (dirty()) return;
+    const initialSaved = lastSavedPlanRef.current;
 
     void fetch("/api/planner", { cache: "no-store" })
       .then(async (response) => {
@@ -654,7 +658,7 @@ export default function PlannerContent({ target = null }: { target?: PlannerTarg
           throw new Error("Your saved course plan has an invalid format.");
         }
 
-        if (!active) return;
+        if (!active || dirty() || lastSavedPlanRef.current !== initialSaved) return;
         const loadedPlan = sortSemesters(payload.semesters.map((semester) => ({
           ...semester,
           courses: assignCourseColors(normalizePlannedCourseCodes(semester.courses)),
@@ -707,6 +711,7 @@ export default function PlannerContent({ target = null }: { target?: PlannerTarg
 
             lastSavedPlanRef.current = pendingSnapshot;
             setPersistedSnapshot(pendingSnapshot);
+            notifyAccountChange(PLANS_CHANGED);
             saveRetriesRef.current = { snapshot: pendingSnapshot, count: 0 };
             pendingPlan = latestPlanRef.current;
             pendingSnapshot = JSON.stringify(pendingPlan);
@@ -756,6 +761,7 @@ export default function PlannerContent({ target = null }: { target?: PlannerTarg
     const validationError = getPlanValidationError(nextPlan);
     if (validationError) return validationError;
 
+    latestPlanRef.current = nextPlan;
     setSemesters(nextPlan);
     setPlanEditError("");
     return "";

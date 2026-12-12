@@ -5,7 +5,7 @@ import { AboutPage, CourseBrowserPage, CourseDetailsPage, LandingPage } from './
 import { PlannerPage } from './pages/PlannerPage';
 import { UploadPage } from './pages/UploadPage';
 import { FriendPage, FriendRequestsPage, FriendsPage } from './pages/FriendsPages';
-import { addSharingFriend } from './fixtures/friends';
+import { addSharingFriend, makePlan } from './fixtures/friends';
 
 test('landing page links to about', async ({ page }) => {
   const landing = new LandingPage(page);
@@ -173,19 +173,26 @@ test.describe('signed-in workflows', () => {
 
   test('friend requests page displays and accepts incoming requests', async ({ page }) => {
     const requester = { id: 'requester-1', name: 'Riley Cruz', major: 'Computer Science' };
+    let incoming = false;
+    let accepted = false;
+    await page.clock.install();
     await page.route('**/api/friends', async (route) => {
       if (route.request().method() === 'GET') {
-        await route.fulfill({ json: { friendCode: '123456', friends: [], incoming: [requester], outgoing: [] } });
+        await route.fulfill({ json: { friendCode: '123456', friends: accepted ? [requester] : [], incoming: incoming && !accepted ? [requester] : [], outgoing: [] } });
         return;
       }
 
       expect(route.request().postDataJSON()).toMatchObject({ action: 'accept', userId: requester.id });
+      accepted = true;
       await route.fulfill({ json: { friends: [requester], incoming: [], outgoing: [] } });
     });
 
     const requests = new FriendRequestsPage(page);
     await requests.goto();
     await requests.verifyAvailable();
+    await expect(page.getByText('No incoming requests right now.', { exact: true })).toBeVisible();
+    incoming = true;
+    await page.clock.fastForward(31_000);
     await expect(page.getByText(requester.name, { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Accept', exact: true }).click();
     await expect(page.getByRole('status').filter({ hasText: `You and ${requester.name} are now friends.` })).toBeVisible();
@@ -196,11 +203,64 @@ test.describe('signed-in workflows', () => {
     const student = createStudent('Alex Workflow');
     const friendSession = await playwright.request.newContext({ baseURL });
     try {
-      await addSharingFriend(page, friendSession, student);
+      const account = await addSharingFriend(page, friendSession, student);
+      await page.clock.install();
+      await useCourseFixtures(page);
+      await page.route('**/api/planner/terms', route => route.fulfill({ json: { terms: ['202730'], complete: true } }));
+      expect((await page.request.put('/api/planner', { data: { semesters: [] } })).ok()).toBeTruthy();
       const friend = new FriendPage(page, student.fullName);
       await friend.goto();
       await friend.verifyAvailable();
+      await expect(page.getByRole('button', { name: 'Refresh shared info' })).toBeEnabled();
+      await expect(page.getByRole('heading', { name: 'Your planned courses', exact: true })).toBeVisible();
+      await expect(page.getByRole('link', { name: /Course details for ICS 311/ })).toHaveCount(0);
+      const friendUrl = page.url();
+      await page.getByRole('navigation').getByRole('link', { name: 'Planner', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'Course Planner', exact: true })).toBeVisible();
+      await page.locator('form').getByRole('combobox').selectOption('Spring');
+      await page.getByPlaceholder('YYYY').fill('2027');
+      await page.getByRole('button', { name: '+ Add Semester', exact: true }).click();
+      const semester = page.getByRole('region', { name: 'Spring 2027', exact: true });
+      await semester.getByPlaceholder('Search courses...').fill('ICS 314');
+      await semester.getByRole('button', { name: 'Add ICS 314, CRN 12345', exact: true }).click();
+      await expect(semester.getByRole('button', { name: 'Show planned information for ICS 314', exact: true })).toBeVisible();
+      await expect(page.getByText('All changes saved', { exact: true })).toBeVisible();
+      await page.getByRole('navigation').getByRole('link', { name: 'Friends', exact: true }).click();
+      await page.getByRole('link', { name: `View ${student.fullName}'s friend page` }).click();
+      await expect(page).toHaveURL(friendUrl);
+      await expect(page.getByRole('link', { name: /Course details for ICS 314/ })).toBeVisible();
       await friend.compareAndShare();
+
+      const early = (code: string, crn: string) => makePlan('Spring', 2027, code, crn).courses[0];
+      const later = (code: string, crn: string, startTime: string, endTime: string) => {
+        const course = early(code, crn);
+        return { ...course, meetings: course.meetings.map(meeting => ({ ...meeting, startTime, endTime })) };
+      };
+      const myCourses = [early('ICS 311', 'mine-am'), later('ICS 314', 'mine-pm', '1:00 PM', '1:50 PM')];
+      const friendCourses = [early('ICS 321', 'friend-am'), later('ICS 332', 'friend-pm', '1:00 PM', '1:50 PM')];
+      const plan = (courses: ReturnType<typeof early>[]) => ({ term: 'Spring', year: 2027, courses });
+      expect((await page.request.put('/api/planner', { data: { semesters: [plan(myCourses)] } })).ok()).toBeTruthy();
+      expect((await friendSession.put('/api/planner', { data: { semesters: [plan(friendCourses)] } })).ok()).toBeTruthy();
+      await page.clock.fastForward(31_000);
+      await expect(page.getByRole('img', { name: /Shared downtime · Mon · .*190 min/ })).toBeVisible();
+      const color = page.getByRole('button', { name: /Change schedule color for Shared downtime/i });
+      await color.click();
+      await page.getByRole('button', { name: 'Teal', exact: true }).click();
+      await expect(color).toHaveAccessibleName(/Current color: Teal/);
+      expect((await friendSession.put('/api/planner', { data: { semesters: [plan([...friendCourses, later('ICS 313', 'friend-mid', '11:00 AM', '11:50 AM')])] } })).ok()).toBeTruthy();
+      await page.clock.fastForward(31_000);
+      await expect(page.getByRole('link', { name: /Course details for ICS 313/ })).toBeVisible();
+      await expect(page.getByRole('img', { name: /Shared downtime · Mon · .*190 min/ })).toHaveCount(0);
+      await expect(page.getByRole('img', { name: /Shared downtime · Mon · .*70 min/ })).toHaveCount(2);
+      await expect(color).toHaveAccessibleName(/Current color: Teal/);
+      await expect(page.getByLabel('Semester to compare', { exact: true })).toHaveValue('Spring 2027');
+      await expect(page.getByRole('button', { name: 'Both schedules', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      const { user } = await (await page.request.get('/api/auth/session')).json();
+      expect((await friendSession.post(`/api/friends/${user.id}/plans`, { data: { semester: 'Spring 2027', share: false } })).ok()).toBeTruthy();
+      await page.clock.fastForward(31_000);
+      await expect(page.getByRole('link', { name: /Course details for ICS 313/ })).toHaveCount(0);
+      await expect(page.getByText('Not shared with you.', { exact: true })).toBeVisible();
+      expect((await page.request.get(`/api/friends/${account.id}/plans`)).ok()).toBeTruthy();
     } finally {
       await friendSession.dispose();
     }

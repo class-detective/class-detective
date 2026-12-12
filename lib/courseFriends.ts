@@ -44,6 +44,7 @@ export async function getCoursePlanFriends(viewerId: string, termCode: string, s
       return match ? [{ id, name, ...match }] : [];
     }),
     canCheckEligibility: current.some((friend) => friend.mutualEligibility),
+    eligibilityFriendIds: current.filter((friend) => friend.mutualEligibility).map((friend) => friend.id),
   };
 }
 

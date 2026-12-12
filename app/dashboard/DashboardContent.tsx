@@ -1,5 +1,7 @@
 "use client";
 
+import { subscribeAccountRefresh, notifyAccountChange, PROFILE_CHANGED, notifyFriendCount, TRANSCRIPT_CHANGED, PLANS_CHANGED, FRIENDS_CHANGED, SOCIAL_REFRESH_MS } from "@/lib/accountRefresh";
+
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -55,8 +57,11 @@ function useDashboardData<T>(url: string, parse: (value: unknown) => T) {
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    const controller = new AbortController();
+    let current: AbortController | undefined;
     async function load() {
+      if (current && !current.signal.aborted) return;
+      const controller = new AbortController();
+      current = controller;
       try {
         const response = await fetch(url, { cache: "no-store", signal: controller.signal });
         if (controller.signal.aborted) return;
@@ -66,16 +71,21 @@ function useDashboardData<T>(url: string, parse: (value: unknown) => T) {
         }
         if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
         const data = parse(await response.json());
-        if (!controller.signal.aborted) setState({ status: "ready", data });
+        if (!controller.signal.aborted) {
+          setState({ status: "ready", data });
+          if (url === "/api/friends" && data && typeof data === "object" && "incomingCount" in data && typeof data.incomingCount === "number") notifyFriendCount(data.incomingCount);
+        }
       } catch (error) {
         if (!controller.signal.aborted) {
           console.error(`Unable to load ${url}:`, error);
           setState({ status: "error" });
         }
+      } finally {
+        if (current === controller) current = undefined;
       }
     }
-    void load();
-    return () => controller.abort();
+    const unsubscribe = subscribeAccountRefresh(load, { events: [url === "/api/transcript" ? TRANSCRIPT_CHANGED : url === "/api/planner" ? PLANS_CHANGED : FRIENDS_CHANGED], interval: url === "/api/friends" ? SOCIAL_REFRESH_MS : 0 });
+    return () => { unsubscribe(); current?.abort(); };
   }, [url, parse, router, attempt]);
 
   function retry() {
@@ -135,10 +145,11 @@ export default function DashboardContent() {
       }
     }
 
-    void loadProfile();
+    const unsubscribe = subscribeAccountRefresh(loadProfile, { events: [PROFILE_CHANGED] });
 
     return () => {
       active = false;
+      unsubscribe();
     };
   }, [router]);
 
@@ -161,11 +172,10 @@ export default function DashboardContent() {
     );
   }
 
-  return <DashboardOverview key={profileState.profile.email} profile={profileState.profile} />;
+  return <DashboardOverview key={profileState.profile.email} profile={profileState.profile} onProfileSaved={(profile) => setProfileState({ status: "ready", profile })} />;
 }
 
-function DashboardOverview({ profile: initialProfile }: { profile: AccountProfile }) {
-  const [profile, setProfile] = useState(initialProfile);
+function DashboardOverview({ profile, onProfileSaved }: { profile: AccountProfile; onProfileSaved: (profile: AccountProfile) => void }) {
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileNotice, setProfileNotice] = useState("");
   const academic = useDashboardData("/api/transcript", readAcademicSummary);
@@ -210,7 +220,7 @@ function DashboardOverview({ profile: initialProfile }: { profile: AccountProfil
               <p className="mt-1 text-lg font-bold">{displayMajor}</p>
             </div>
           </div>
-          {editingProfile && <EditProfileForm profile={profile} onCancel={() => setEditingProfile(false)} onSaved={(updated) => { setProfile(updated); setEditingProfile(false); setProfileNotice("Profile updated."); }} />}
+          {editingProfile && <EditProfileForm profile={profile} onCancel={() => setEditingProfile(false)} onSaved={(updated) => { onProfileSaved(updated); setEditingProfile(false); setProfileNotice("Profile updated."); }} />}
         </section>
 
         <section aria-labelledby="friends-title" className={panel}>
@@ -281,7 +291,7 @@ function DashboardOverview({ profile: initialProfile }: { profile: AccountProfil
                 {academic.state.data.completedCourses.slice(0, previewLimit).map((course, index) => (
                   <li key={`${course.term}-${course.code}-${index}`} className="flex flex-wrap items-center justify-between gap-3 py-4">
                     <div className="min-w-0">
-                      {!course.transfer && parseCourseKey(course.code) ? <Link href={courseCodeHref(course.code)} className="block rounded-sm text-[#236a3c] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]"><p className="font-bold">{course.code}</p><p className="mt-1 break-words text-sm">{course.name}</p></Link> : <><p className="font-bold">{course.code}</p><p className="mt-1 break-words text-sm text-[#516f62]">{course.name}</p></>}
+                      {!course.transfer && /^[A-Z]{2,5} \d{3}[A-Z]?$/.test(course.code) && parseCourseKey(course.code) ? <Link href={courseCodeHref(course.code)} className="block rounded-sm text-[#236a3c] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]"><p className="font-bold">{course.code}</p><p className="mt-1 break-words text-sm">{course.name}</p></Link> : <><p className="font-bold">{course.code}</p><p className="mt-1 break-words text-sm text-[#516f62]">{course.name}</p></>}
                       <p className="mt-1 text-xs text-[#698578]">{course.term}</p>
                     </div>
                     <span className="rounded-full bg-[#edf6ee] px-3 py-1 text-xs font-bold text-[#287346]">Completed</span>
@@ -350,6 +360,7 @@ function EditProfileForm({ profile, onCancel, onSaved }: { profile: AccountProfi
       const updated = readProfile(body);
       if (!updated) throw new Error("Unable to read the updated profile.");
       onSaved(updated);
+      notifyAccountChange(PROFILE_CHANGED);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to save your profile.");
     } finally {

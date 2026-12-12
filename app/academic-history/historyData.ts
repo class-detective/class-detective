@@ -47,7 +47,7 @@ export function filterCourses(courses: AcademicCourse[], search: string, status:
 
 /** The transcript does not identify a campus. Link to the default catalog as a reference, not a historical offering. */
 export function academicCourseHref(course: AcademicCourse): string | null {
-  if (course.level.trim().toLowerCase() === "transfer") return null;
+  if (course.level.trim().toLowerCase() === "transfer" || !/^\d{3}[A-Z]?0?$/i.test(course.courseNumber.trim())) return null;
   const key = parseCourseKey(`${course.subject.trim()} ${course.courseNumber.trim()}`);
   return key ? courseHref(key.subject, key.courseNumber) : null;
 }

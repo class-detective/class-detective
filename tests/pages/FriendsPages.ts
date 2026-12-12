@@ -52,6 +52,7 @@ export class FriendPage extends BasePage {
     await expect(this.page).toHaveURL(/\/friends\/[^/]+--[0-9a-f-]{36}$/);
     await expect(this.page.getByRole('heading', { name: 'Weekly Schedule', exact: true })).toBeVisible();
     await expect(this.page.getByRole('heading', { name: 'Plan sharing', exact: true })).toBeVisible();
+    await expect(this.page.getByRole('button', { name: 'Refresh shared info' })).toBeEnabled();
   }
 
   async compareAndShare() {

@@ -10,7 +10,7 @@ export type FriendPlanSnapshot = {
 };
 
 export interface FriendPlanService {
-  getSnapshot(friendId: string): Promise<FriendPlanSnapshot>;
+  getSnapshot(friendId: string, signal?: AbortSignal): Promise<FriendPlanSnapshot>;
   sharePlan(friendId: string, semester: Semester): Promise<Semester[]>;
   stopSharingPlan(friendId: string, semester: Semester): Promise<Semester[]>;
 }

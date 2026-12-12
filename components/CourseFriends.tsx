@@ -1,13 +1,15 @@
 "use client";
 
+import { subscribeAccountRefresh, FRIENDS_CHANGED, PLANS_CHANGED, SHARING_CHANGED, TRANSCRIPT_CHANGED, COURSE_FRIEND_REFRESH_MS } from "@/lib/accountRefresh";
+
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import CachedCourseNotice from "./CachedCourseNotice";
 
 type Friend = { id: string; name: string };
 type PlannedFriend = Friend & { provisional: boolean; section: string | null };
 type EligibleFriend = Friend & { status: "eligible" | "after_current" };
-type Plans = { friends: PlannedFriend[]; canCheckEligibility: boolean };
+type Plans = { friends: PlannedFriend[]; canCheckEligibility: boolean; eligibilityFriendIds?: string[] };
 type Eligibility = { friends: EligibleFriend[]; cachedAt: string | null };
 const linkClass = "font-bold text-[#236a3c] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c]";
 const buttonClass = "rounded-lg border border-[#b7cdbd] px-3 py-2 text-sm font-bold text-[#236a3c] hover:bg-[#edf4ee] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21833c] disabled:opacity-50";
@@ -20,24 +22,57 @@ export default function CourseFriends({ subject, courseNumber, termCode, semeste
   const [eligibility, setEligibility] = useState<Eligibility | null>(null);
   const [eligibilityError, setEligibilityError] = useState(false);
   const [checking, setChecking] = useState(false);
+  const checkingRef = useRef(false);
+  const permissionRequest = useRef<AbortController | null>(null);
+  const eligibilityRequest = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    const controller = new AbortController();
-    void (async () => {
+    let initial = true;
+    async function loadPlans() {
+      if ((checkingRef.current && !eligibilityRequest.current?.signal.aborted) || permissionRequest.current) return;
+      const controller = new AbortController();
+      permissionRequest.current = controller;
       try {
         const response = await fetch(url, { cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error("Friend information unavailable");
         const data: Plans = await response.json();
-        if (!controller.signal.aborted) setPlans(data);
+        if (controller.signal.aborted) return;
+        const firstLoad = initial;
+        initial = false;
+        setPlans(data);
+        setPlanError(false);
+        setEligibility((previous) => {
+          if (firstLoad || !previous || !data.canCheckEligibility || !Array.isArray(data.eligibilityFriendIds)) return null;
+          const friends = previous.friends.filter((friend) => data.eligibilityFriendIds!.includes(friend.id));
+          return friends.length === previous.friends.length ? previous : null;
+        });
       } catch {
-        if (!controller.signal.aborted) setPlanError(true);
+        if (!controller.signal.aborted) {
+          setPlans(null);
+          setEligibility(null);
+          setPlanError(true);
+        }
+      } finally {
+        if (permissionRequest.current === controller) permissionRequest.current = null;
       }
-    })();
-    return () => controller.abort();
+    }
+    function invalidateEligibility() {
+      eligibilityRequest.current?.abort();
+      setEligibility(null);
+    }
+    const unsubscribe = subscribeAccountRefresh(loadPlans, { events: [FRIENDS_CHANGED, PLANS_CHANGED, SHARING_CHANGED], interval: COURSE_FRIEND_REFRESH_MS });
+    window.addEventListener(TRANSCRIPT_CHANGED, invalidateEligibility);
+    return () => {
+      unsubscribe();
+      permissionRequest.current?.abort();
+      permissionRequest.current = null;
+      eligibilityRequest.current?.abort();
+      window.removeEventListener(TRANSCRIPT_CHANGED, invalidateEligibility);
+    };
   }, [url, attempt]);
 
   function refreshPlans() {
-    setPlans(null);
+    if (checkingRef.current) return;
     setPlanError(false);
     setEligibility(null);
     setEligibilityError(false);
@@ -45,17 +80,28 @@ export default function CourseFriends({ subject, courseNumber, termCode, semeste
   }
 
   async function checkEligibility() {
+    if (checkingRef.current) return;
+    permissionRequest.current?.abort();
+    permissionRequest.current = null;
+    const controller = new AbortController();
+    eligibilityRequest.current = controller;
+    checkingRef.current = true;
     setChecking(true);
     setEligibility(null);
     setEligibilityError(false);
     try {
-      const response = await fetch(`${url}&mode=eligibility`, { cache: "no-store" });
+      const response = await fetch(`${url}&mode=eligibility`, { cache: "no-store", signal: controller.signal });
       if (!response.ok) throw new Error("Shared eligibility unavailable");
-      setEligibility(await response.json() as Eligibility);
+      const data = await response.json() as Eligibility;
+      if (!controller.signal.aborted) setEligibility(data);
     } catch {
-      setEligibilityError(true);
+      if (!controller.signal.aborted) setEligibilityError(true);
     } finally {
-      setChecking(false);
+      if (eligibilityRequest.current === controller) {
+        eligibilityRequest.current = null;
+        checkingRef.current = false;
+        setChecking(false);
+      }
     }
   }
 

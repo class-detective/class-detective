@@ -17,6 +17,7 @@ export async function loadWithFallback<T>(
   key: string,
   load: () => Promise<{ data: T; complete: boolean; cacheable?: boolean }>,
   store: SnapshotStore<T>,
+  { preferCompleteCache = false }: { preferCompleteCache?: boolean } = {},
 ): Promise<SnapshotResult<T>> {
   const fetchedAt = new Date();
   async function readCache(): Promise<Snapshot<T> | null> {
@@ -49,9 +50,17 @@ export async function loadWithFallback<T>(
   let retained = false;
   try {
     persisted = await store.write(key, { data: live.data, complete: live.complete, fetchedAt });
-    if (!persisted) retained = Boolean(await readCache());
+    if (!persisted) {
+      const cached = await readCache();
+      if (preferCompleteCache && !live.complete && cached?.complete) return cachedResult(cached);
+      retained = Boolean(cached);
+    }
   } catch (error) {
     console.warn("Course cache write failed:", error);
+    if (preferCompleteCache && !live.complete) {
+      const cached = await readCache();
+      if (cached?.complete) return cachedResult(cached);
+    }
   }
   return { data: live.data, complete: live.complete, cachedAt: null, persisted, ...(retained ? { retained: true } : {}) };
 }

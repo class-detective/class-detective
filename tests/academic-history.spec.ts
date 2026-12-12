@@ -43,7 +43,8 @@ test('academic history displays saved courses by semester and reflects transcrip
   await upload.saveToProfile();
 
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Dashboard', exact: true }).click();
-  await page.getByRole('link', { name: 'View Academic History', exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.getByRole('region', { name: 'Completed Courses', exact: true }).getByRole('link', { name: 'View Academic History', exact: true }).click();
   await expect(page).toHaveURL(/\/academic-history$/);
   await expect(page.getByText('Showing 4 of 4 courses')).toBeVisible();
   const courses = page.getByRole('region', { name: 'Courses by Semester' });
@@ -78,7 +79,8 @@ test('academic history displays saved courses by semester and reflects transcrip
   await page.getByRole('link', { name: 'Upload new transcript', exact: true }).click();
   await upload.removeSavedTranscript();
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Dashboard', exact: true }).click();
-  await page.getByRole('link', { name: 'View Academic History', exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.getByRole('region', { name: 'Completed Courses', exact: true }).getByRole('link', { name: 'View Academic History', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'No transcript saved yet' })).toBeVisible();
   await expect(page.getByRole('main').getByText('ICS 314', { exact: true })).toHaveCount(0);
 });

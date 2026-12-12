@@ -1,5 +1,7 @@
 "use client";
 
+import { subscribeAccountRefresh, notifyFriendCount, FRIENDS_CHANGED, SOCIAL_REFRESH_MS } from "@/lib/accountRefresh";
+
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FriendServiceError, relationshipFor, type FriendAction, type FriendLookup, type FriendSnapshot, type Student } from "./friendData";
@@ -72,6 +74,7 @@ export default function FriendsContent() {
   const [pending, setPending] = useState<"lookup" | FriendAction | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const operation = useRef(false);
+  const mutationVersion = useRef(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -79,22 +82,29 @@ export default function FriendsContent() {
 
   useEffect(() => {
     let active = true;
+    let loadingSnapshot = false;
 
     async function loadFriends() {
+      if (operation.current || loadingSnapshot || dialog.current?.open) return;
+      loadingSnapshot = true;
+      const version = mutationVersion.current;
       try {
         const result = await service.getSnapshot();
-        if (!active) return;
+        if (!active || version !== mutationVersion.current) return;
+        setLoadError("");
         setFriendCode(result.friendCode);
-        setSnapshot(result);
+        setSnapshot(result); notifyFriendCount(result.incoming.length);
+        setLookup((current) => current ? { ...current, relationship: relationshipFor(result, current.student.id) } : null);
       } catch {
-        if (active) setLoadError("Could not load your friends. Please try again.");
+        if (active && version === mutationVersion.current) setLoadError("Could not load your friends. Please try again.");
       } finally {
+        loadingSnapshot = false;
         if (active) setLoading(false);
       }
     }
 
-    void loadFriends();
-    return () => { active = false; };
+    const unsubscribe = subscribeAccountRefresh(loadFriends, { events: [FRIENDS_CHANGED], interval: SOCIAL_REFRESH_MS });
+    return () => { active = false; unsubscribe(); };
   }, [service, loadVersion]);
 
   const friends = snapshot?.friends ?? [];
@@ -149,6 +159,7 @@ export default function FriendsContent() {
   async function act(student: Student, action: FriendAction, inDialog = false) {
     if (operation.current) return false;
     operation.current = true;
+    mutationVersion.current += 1;
     setPending(action);
     setMessage("");
     setActionError("");
@@ -163,6 +174,7 @@ export default function FriendsContent() {
       };
       const next = await actions[action](student.id);
       setSnapshot(next);
+      notifyFriendCount(next.incoming.length);
       setLookup((current) => current ? { ...current, relationship: relationshipFor(next, current.student.id) } : null);
       setMessage(messages[action](student.name));
       return true;
