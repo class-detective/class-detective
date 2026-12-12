@@ -220,6 +220,18 @@ function CourseBrowser() {
         .includes(subjectSearch.trim().toLowerCase())
     );
   }, [subjectCodes, subjectSearch]);
+  const manualSubject = subjectSearch.trim().toUpperCase();
+  const canSearchSubject = /^[A-Z]{2,5}$/.test(manualSubject) && !subjectCodes.includes(manualSubject) && filteredSubjects.length === 0;
+
+  function selectSubject(subject: string) {
+    setSelectedSubject(subject);
+    setSubjectDropdownOpen(false);
+    setSubjectSearch("");
+    setOpenKey(null);
+    setQuery("");
+    setSelectedInstructor("");
+    setInstructorSearch("");
+  }
 
   const allCourses = useMemo(
     () => groupSections(courses),
@@ -815,6 +827,8 @@ function CourseBrowser() {
                         <p className="px-3 py-4 text-center text-sm text-[#82968c]">
                           Loading subjects...
                         </p>
+                      ) : canSearchSubject ? (
+                        <button type="button" role="option" aria-selected={selectedSubject === manualSubject} onClick={() => selectSubject(manualSubject)} className="w-full rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-[#236a3c] hover:bg-[#f0f6f1]">Search for {manualSubject}</button>
                       ) : subjectsError ? (
                         <p className="px-3 py-4 text-center text-sm text-[#8a3b2e]">
                           Could not load subjects.
@@ -826,15 +840,7 @@ function CourseBrowser() {
                             type="button"
                             role="option"
                             aria-selected={selectedSubject === subject}
-                            onClick={() => {
-                              setSelectedSubject(subject);
-                              setSubjectDropdownOpen(false);
-                              setSubjectSearch("");
-                              setOpenKey(null);
-                              setQuery("");
-                              setSelectedInstructor("");
-                              setInstructorSearch("");
-                            }}
+                            onClick={() => selectSubject(subject)}
                             className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition-colors hover:bg-[#f0f6f1] ${
                               selectedSubject === subject
                                 ? "bg-[#e3f6df] font-bold text-[#1f6b37]"

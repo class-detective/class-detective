@@ -15,7 +15,7 @@ export function plannerSearch(department: string, value: string, exact = false) 
   // A pasted full course code still works without selecting a department.
   if (!subjectPattern.test(subject)) return codeSubject && codeNumber ? { subject: codeSubject, number: codeNumber, title: "", exact: false } : null;
   if (codeSubject === subject) return { subject, number: codeNumber, title: "", exact: false };
-  if (/^(?:\d{1,3}|\d{3}[A-Z]?0?)$/.test(query)) return { subject, number: normalizeCourseNumber(query), title: "", exact: false };
+  if (/^(?:\d{1,3}|\d{3}[A-Z]?\d?)$/.test(query)) return { subject, number: normalizeCourseNumber(query), title: "", exact: false };
   return { subject, number: undefined, title: query, exact: false };
 }
 
@@ -31,7 +31,7 @@ export function matchingPlannerSections(courses: CourseResult[], search: NonNull
   return department.filter((course) => matchingCodes.has(course.code));
 }
 
-type Subjects = { codes: string[]; cachedAt: string | null };
+type Subjects = { codes: string[]; cachedAt: string | null; partial?: boolean };
 const subjectCache = new Map<string, { data: Subjects; expires: number }>();
 const pendingSubjects = new Map<string, Promise<Subjects>>();
 
@@ -49,7 +49,7 @@ export async function fetchPlannerSubjects(term: string): Promise<Subjects> {
     if (!Array.isArray(data) || !data.every((code) => typeof code === "string" && subjectPattern.test(code))) throw new Error("Invalid department response.");
     const codes = [...new Set<string>(data)].sort();
     if (!codes.length) throw new Error("No departments returned.");
-    const result = { codes, cachedAt: cachedAtFromHeaders(response.headers) };
+    const result = { codes, cachedAt: cachedAtFromHeaders(response.headers), ...(response.headers.get("X-Course-Data-Completeness") === "partial" ? { partial: true } : {}) };
     if (response.headers.get("X-Course-Data-Source") === "live" && response.headers.get("X-Course-Data-Completeness") === "complete") {
       subjectCache.set(term, { data: result, expires: Date.now() + 5 * 60 * 1000 });
     }

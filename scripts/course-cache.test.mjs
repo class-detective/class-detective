@@ -211,3 +211,41 @@ test("write cooldown applies separately to each course or subject snapshot key",
     assert.equal((await loadWithFallback(other, live(["different key"]), cache)).persisted, true);
   }
 });
+
+test("department fallback prefers a complete cached list to partial live crosslist data", async () => {
+  const cacheKey = subjectSnapshotKey("202730", "MAN");
+  const cache = store();
+  const options = { preferCompleteCache: true };
+  await loadWithFallback(cacheKey, live(["ICS", "VIET"]), cache, options);
+  const original = await cache.read(cacheKey);
+  const result = await loadWithFallback(cacheKey, live(["ICS"], false), cache, options);
+  assert.deepEqual(result, { data: ["ICS", "VIET"], complete: true, cachedAt: original.fetchedAt.toISOString(), persisted: true });
+  assert.equal(snapshotHeaders(result)["X-Course-Data-Source"], "cached");
+  assert.equal(await cache.read(cacheKey), original);
+  const recovered = await loadWithFallback(cacheKey, live(["ICS", "MATH", "VIET"]), cache, options);
+  assert.equal(recovered.cachedAt, null);
+  assert.deepEqual(recovered.data, ["ICS", "MATH", "VIET"]);
+});
+
+test("department fallback remains usable on cold and partial caches", async () => {
+  const cacheKey = subjectSnapshotKey("202730", "MAN");
+  const cache = store();
+  const options = { preferCompleteCache: true };
+  const first = await loadWithFallback(cacheKey, live(["ICS"], false), cache, options);
+  assert.deepEqual(first, { data: ["ICS"], complete: false, cachedAt: null, persisted: true });
+  const next = await loadWithFallback(cacheKey, live(["ICS", "MATH"], false), cache, options);
+  assert.equal(next.cachedAt, null);
+  assert.deepEqual(next.data, ["ICS", "MATH"]);
+  assert.equal(next.complete, false);
+  assert.deepEqual((await loadWithFallback(cacheKey, failure, cache, options)).data, ["ICS"]);
+});
+
+test("department fallback can retrieve a complete cache even when a write fails", async () => {
+  const cacheKey = subjectSnapshotKey("202730", "MAN");
+  const cache = store();
+  await loadWithFallback(cacheKey, live(["ICS", "VIET"]), cache);
+  const result = await loadWithFallback(cacheKey, live(["ICS"], false), { ...cache, write: async () => { throw new Error("write unavailable"); } }, { preferCompleteCache: true });
+  assert.equal(result.complete, true);
+  assert.ok(result.cachedAt);
+  assert.deepEqual(result.data, ["ICS", "VIET"]);
+});

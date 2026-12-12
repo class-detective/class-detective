@@ -51,10 +51,11 @@ function isSnapshot(value: unknown): value is FriendPlanSnapshot {
 export function createFriendPlanService(initialSnapshot: FriendPlanSnapshot, fetcher: typeof fetch = fetch): FriendPlanService {
   const { id: friendId } = initialSnapshot.profile;
 
-  async function request(method: "GET" | "POST", body?: { semester: Semester; share: boolean }) {
+  async function request(method: "GET" | "POST", body?: { semester: Semester; share: boolean }, signal?: AbortSignal) {
     const response = await fetcher(`/api/friends/${encodeURIComponent(friendId)}/plans`, {
       method,
       cache: "no-store",
+      ...(signal ? { signal } : {}),
       headers: { "Content-Type": "application/json" },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
@@ -72,9 +73,9 @@ export function createFriendPlanService(initialSnapshot: FriendPlanSnapshot, fet
     return result;
   }
 
-  async function getSnapshot(targetId: string) {
+  async function getSnapshot(targetId: string, signal?: AbortSignal) {
     if (targetId !== friendId) throw new Error("Friend not found.");
-    const result = await request("GET");
+    const result = await request("GET", undefined, signal);
     if (!isSnapshot(result)) throw new Error("Friend plans returned an invalid response.");
     return result;
   }

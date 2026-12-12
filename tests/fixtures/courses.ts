@@ -28,7 +28,7 @@ export async function useCourseFixtures(page: Page) {
       section('3110', 'Algorithms', '12346'),
       section('111L0', 'Fictional Computing Lab', '12347'),
       section('310', 'Fictional Computing Course', '12348'),
-    ] : [] });
+    ] : subject === 'VIET' ? [{ ...section('1020', 'Elementary Vietnamese II', '12349'), subject: 'VIET' }] : [] });
   });
   await page.route('**/api/planner/terms', async (route) => {
     await route.fulfill({ json: { terms: [`${plannedYear}30`], complete: true } });

@@ -35,6 +35,7 @@ test('friends see only the classes they are both eligible for, after both opt in
     expect(await (await page.request.get(search)).json()).toMatchObject({ status: 'not_sharing' });
 
     // I opt in on the friend page; the friend opts in too.
+    await page.clock.install();
     await page.goto('/friends');
     await page.getByRole('link', { name: `View ${friendStudent.fullName}'s friend page` }).click();
     const section = page.getByRole('region', { name: 'Classes you can take together' });
@@ -45,7 +46,7 @@ test('friends see only the classes they are both eligible for, after both opt in
     expect(await (await friendSession.post(friendUrl, { data: { share: true } })).json()).toEqual({ sharing: true, friendSharing: true });
 
     // Without saved transcripts, the section says what is missing.
-    await page.getByRole("button", { name: "Refresh shared info" }).click();
+    await page.clock.fastForward(31_000);
     await expect(section.getByText(/both sharing eligibility/)).toBeVisible();
     await expect(section.getByRole('button', { name: 'Department', exact: true })).toHaveText('ICS');
     await section.getByRole('button', { name: 'Find classes' }).click();
@@ -69,6 +70,12 @@ test('friends see only the classes they are both eligible for, after both opt in
     await expect(results).toHaveCount(0);
     await section.getByRole('button', { name: 'Find classes' }).click();
     await expect(results).toBeVisible();
+    await section.getByRole('button', { name: 'Department', exact: true }).click();
+    await section.getByRole('searchbox', { name: 'Search departments' }).fill('VIET');
+    await section.getByRole('button', { name: 'Search for VIET', exact: true }).click();
+    await expect(section.getByRole('button', { name: 'Department', exact: true })).toHaveText('VIET');
+    await expect(section.getByRole('button', { name: 'Find classes' })).toBeEnabled();
+    await expect(results).toHaveCount(0);
     await section.getByRole('button', { name: 'Department', exact: true }).click();
     await section.getByRole('searchbox', { name: 'Search departments' }).fill('math');
     await section.getByRole('button', { name: 'MATH', exact: true }).click();
@@ -99,7 +106,7 @@ test('friends see only the classes they are both eligible for, after both opt in
     // Either student can stop sharing.
     expect(await (await friendSession.post(friendUrl, { data: { share: false } })).json()).toEqual({ sharing: false, friendSharing: true });
     expect(await (await page.request.get(search)).json()).toMatchObject({ status: 'not_sharing', friendSharing: false });
-    await page.getByRole('button', { name: 'Refresh shared info' }).click();
+    await page.clock.fastForward(31_000);
     await expect(section.getByText(/hasn't shared their eligibility/)).toBeVisible();
     await expect(section.getByRole('list')).toHaveCount(0);
 

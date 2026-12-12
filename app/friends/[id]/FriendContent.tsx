@@ -1,7 +1,9 @@
 "use client";
 
+import { subscribeAccountRefresh, FRIENDS_CHANGED, PLANS_CHANGED, SHARING_CHANGED, SOCIAL_REFRESH_MS, notifyAccountChange } from "@/lib/accountRefresh";
+
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import ComparisonSchedule, { defaultScheduleColors, type ScheduleColorIndices } from "./ComparisonSchedule";
 import { alignCourses, sameSection, type Course, type Owner, type Semester } from "./comparison";
 import { comparisonSemesters, preferredSemester, sortedSemesters, type FriendPlanSnapshot } from "./friendPlanService";
@@ -26,7 +28,8 @@ function CourseList({ title, courses, other, published, termCode }: { title: str
 export default function FriendContent({ initialSnapshot }: { initialSnapshot: FriendPlanSnapshot }) {
   const [snapshot, setSnapshot] = useState(initialSnapshot);
   const { profile, ownPlans, sharedPlans } = snapshot;
-  const [refreshing, setRefreshing] = useState(false);
+  const [refreshing, setRefreshing] = useState(true);
+  const [manualRefreshing, setManualRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState("");
   const [refreshNotice, setRefreshNotice] = useState("");
   const [eligibilityVersion, setEligibilityVersion] = useState(0);
@@ -42,6 +45,7 @@ export default function FriendContent({ initialSnapshot }: { initialSnapshot: Fr
   const [shared, setShared] = useState<Semester[]>(initialSnapshot.sharingPermissions);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const refreshController = useRef<AbortController | null>(null);
   const [sharingError, setSharingError] = useState("");
   const [message, setMessage] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -55,33 +59,58 @@ export default function FriendContent({ initialSnapshot }: { initialSnapshot: Fr
   const ownCourses = mine?.courses ?? [];
   const friendCourses = theirs?.courses ?? [];
   const alignedCourses = alignCourses(ownCourses, friendCourses);
-  async function refreshFriend() {
-    if (busyRef.current || eligibilityBusy) return;
-    busyRef.current = true;
-    setRefreshing(true);
-    setRefreshError("");
-    setRefreshNotice("");
-    setMessage("");
+  const refreshFriend = useCallback(async (manual = false) => {
+    if (busyRef.current) return;
+    if (refreshController.current) {
+      if (!manual) return;
+      refreshController.current.abort();
+    }
+    const controller = new AbortController();
+    refreshController.current = controller;
+    if (manual) {
+      setManualRefreshing(true);
+      setRefreshNotice("");
+      setEligibilityVersion((value) => value + 1);
+    }
     try {
-      const next = await service.getSnapshot(profile.id);
+      const next = await service.getSnapshot(profile.id, controller.signal);
+      if (controller.signal.aborted) return;
+      setRefreshError("");
       setSnapshot(next);
       setShared(next.sharingPermissions);
       const nextTerms = comparisonSemesters(next);
       const nextOwnTerms = sortedSemesters(Object.keys(next.ownPlans));
       setSemester((current) => current && nextTerms.includes(current) ? current : preferredSemester(nextTerms));
       setSharingSemester((current) => current && nextOwnTerms.includes(current) ? current : preferredSemester(nextOwnTerms));
-      setRefreshNotice("Shared information refreshed.");
+      if (manual) setRefreshNotice("Shared information refreshed.");
     } catch (error) {
-      // Never keep displaying previously shared plans after a failed permission refresh.
-      setSnapshot((previous) => ({ ...previous, sharedPlans: {} }));
+      if (controller.signal.aborted) return;
+      setSnapshot((previous) => ({ ...previous, ownPlans: {}, sharedPlans: {}, sharingPermissions: [] }));
+      setShared([]);
+      setEligibilityBusy(false);
+      setSemester("");
+      setSharingSemester("");
       setRefreshError(error instanceof Error ? error.message : "Unable to refresh shared information.");
-      setSemester((current) => current && shareableSemesters.includes(current) ? current : preferredSemester(shareableSemesters));
     } finally {
-      setEligibilityVersion((value) => value + 1);
-      busyRef.current = false;
-      setRefreshing(false);
+      if (refreshController.current === controller) {
+        refreshController.current = null;
+        setRefreshing(false);
+        setManualRefreshing(false);
+      }
     }
-  }
+  }, [profile.id, service]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeAccountRefresh(() => refreshFriend(), { events: [FRIENDS_CHANGED, PLANS_CHANGED, SHARING_CHANGED], interval: SOCIAL_REFRESH_MS });
+    return () => {
+      unsubscribe();
+      if (refreshController.current) {
+        refreshController.current.abort();
+        refreshController.current = null;
+      }
+    };
+  }, [refreshFriend]);
+
   function openSharing() {
     if (!sharingSemester || !sharingPlan || busyRef.current) return;
     setSharingError("");
@@ -92,6 +121,9 @@ export default function FriendContent({ initialSnapshot }: { initialSnapshot: Fr
   async function confirmSharing() {
     if (!pending || busyRef.current) return;
     const action = pending;
+    refreshController.current?.abort();
+    refreshController.current = null;
+    setManualRefreshing(false);
     busyRef.current = true;
     setBusy(true);
     setSharingError("");
@@ -100,6 +132,7 @@ export default function FriendContent({ initialSnapshot }: { initialSnapshot: Fr
       setShared(permissions);
       setMessage(action.share ? `Your ${action.semester} plan is now shared with ${firstName}.` : `Sharing stopped for ${action.semester}.`);
       dialog.current?.close();
+      notifyAccountChange(SHARING_CHANGED);
     } catch (error) {
       setSharingError(error instanceof Error ? error.message : "Unable to update sharing. Please try again.");
     } finally {
@@ -109,8 +142,8 @@ export default function FriendContent({ initialSnapshot }: { initialSnapshot: Fr
   }
   return <main className="w-full flex-1 bg-[#f0f6f1] text-[#102e25]"><div className="mx-auto max-w-7xl px-5 py-9 sm:px-8 sm:py-12 lg:px-12">
     <Link href="/friends" className="inline-flex min-h-10 items-center gap-2 text-sm font-bold text-[#287344] hover:underline focus-visible:outline-2 focus-visible:outline-[#21833c]">← Back to friends</Link>
-    <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.15em] text-[#287344]">Friend</p><h1 className="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">{profile.name}</h1><p className="mt-1 text-sm text-[#516f62]">{profile.major}</p></div><button type="button" disabled={busy || refreshing || eligibilityBusy} onClick={() => void refreshFriend()} className={`${secondary} disabled:opacity-50`}><span aria-hidden="true">↻ </span>{refreshing ? "Refreshing…" : "Refresh shared info"}</button></div>
-    {refreshError && <p role="alert" className="mt-3 text-sm text-red-800">{refreshError} Previously shared plans are hidden until refreshed.</p>}
+    <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.15em] text-[#287344]">Friend</p><h1 className="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">{profile.name}</h1><p className="mt-1 text-sm text-[#516f62]">{profile.major}</p></div><button type="button" disabled={busy || refreshing || manualRefreshing || eligibilityBusy} onClick={() => void refreshFriend(true)} className={`${secondary} disabled:opacity-50`}><span aria-hidden="true">↻ </span>{refreshing || manualRefreshing ? "Refreshing…" : "Refresh shared info"}</button></div>
+    {refreshError && <p role="alert" className="mt-3 text-sm text-red-800">{refreshError} Plans are hidden until refreshed.</p>}
     {refreshNotice && <p role="status" className="mt-3 text-sm text-[#215735]">{refreshNotice}</p>}
     <div className="mt-4 h-1 w-16 rounded-full bg-[#64b66a]" />
     <p className="mt-4 max-w-2xl leading-relaxed text-[#516f62]">Compare semester plans, find classes you can take together, and manage which plans you share.</p>
@@ -122,7 +155,7 @@ export default function FriendContent({ initialSnapshot }: { initialSnapshot: Fr
           <p className="mt-2 text-xs leading-relaxed text-[#516f62]">Sharing applies only to the selected plan. Your other plans and academic history remain private.</p>
         </div>
         <div className="min-w-0">
-          {shareableSemesters.length ? (
+          {refreshing ? <p role="status" className="text-sm text-[#516f62]">Loading updated plans…</p> : shareableSemesters.length ? (
             <div className="flex flex-wrap items-end gap-2">
               <div className="min-w-0 flex-1 basis-44">
                 <label className="block text-sm font-semibold" htmlFor="sharing-semester">Semester to share</label>
@@ -149,23 +182,23 @@ export default function FriendContent({ initialSnapshot }: { initialSnapshot: Fr
             </div>
             <div className="flex flex-wrap items-center gap-3 text-sm font-semibold">
               <label htmlFor="comparison-semester">Semester to compare</label>
-              <select id="comparison-semester" disabled={!terms.length} value={semester} onChange={(event) => { setSemester(event.target.value as Semester); setMode("both"); }} className="rounded-lg border border-[#bfcec5] bg-[#fbfdfb] px-4 py-3 text-sm focus:outline-2 focus:outline-[#21833c]">
+              <select id="comparison-semester" disabled={refreshing || !terms.length} value={semester} onChange={(event) => { setSemester(event.target.value as Semester); setMode("both"); }} className="rounded-lg border border-[#bfcec5] bg-[#fbfdfb] px-4 py-3 text-sm focus:outline-2 focus:outline-[#21833c]">
                 {!terms.length && <option value="">No plans</option>}{terms.map((s) => <option key={s}>{s}</option>)}
               </select>
             </div>
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Schedule display">
-            {(["both", "mine", "friend"] as const).map((option) => <button key={option} type="button" disabled={!semester || (!theirs && option !== "mine")} aria-pressed={effectiveMode === option} onClick={() => setMode(option)} className={`rounded-lg border px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[#21833c] disabled:cursor-not-allowed disabled:opacity-40 ${effectiveMode === option ? "border-[#21833c] bg-[#e4f3e6] text-[#215735]" : "border-[#d4e2d7] text-[#516f62] hover:bg-[#f5faf5]"}`}>{option === "both" ? "Both schedules" : option === "mine" ? "Your schedule" : `${firstName}'s schedule`}</button>)}
+            {(["both", "mine", "friend"] as const).map((option) => <button key={option} type="button" disabled={refreshing || !semester || (!theirs && option !== "mine")} aria-pressed={effectiveMode === option} onClick={() => setMode(option)} className={`rounded-lg border px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[#21833c] disabled:cursor-not-allowed disabled:opacity-40 ${effectiveMode === option ? "border-[#21833c] bg-[#e4f3e6] text-[#215735]" : "border-[#d4e2d7] text-[#516f62] hover:bg-[#f5faf5]"}`}>{option === "both" ? "Both schedules" : option === "mine" ? "Your schedule" : `${firstName}'s schedule`}</button>)}
           </div>
-          {semester && !theirs && <p className="mt-4 rounded-xl bg-[#f5faf5] p-3 text-sm text-[#516f62]">{firstName} hasn&apos;t shared a plan for {semester} with you. You can still review your own plan.</p>}
-          {!semester ? <p className="mt-4 rounded-xl bg-[#f5faf5] p-4 text-sm text-[#516f62]">No semester plans to compare yet. <Link href="/planner" className="font-semibold text-[#21833c] underline">Create a semester plan</Link>.</p> : mine?.published || theirs?.published ? (
+          {semester && !theirs && !refreshing && <p className="mt-4 rounded-xl bg-[#f5faf5] p-3 text-sm text-[#516f62]">{firstName} hasn&apos;t shared a plan for {semester} with you. You can still review your own plan.</p>}
+          {refreshing ? <p role="status" className="mt-4 text-sm text-[#516f62]">Loading updated schedules…</p> : !semester ? <p className="mt-4 rounded-xl bg-[#f5faf5] p-4 text-sm text-[#516f62]">No semester plans to compare yet. <Link href="/planner" className="font-semibold text-[#21833c] underline">Create a semester plan</Link>.</p> : mine?.published || theirs?.published ? (
             <ComparisonSchedule termCode={selectedTermCode} mine={mine?.published ? ownCourses : []} friend={theirs?.published ? friendCourses : []} mode={effectiveMode} friendName={firstName} colorIndices={colorIndices} onColorChange={(category, index) => setColorIndices((previous) => ({ ...previous, [category]: index }))} />
           ) : <p className="mt-4 rounded-xl bg-[#f5faf5] p-4 text-sm text-[#516f62]">Meeting times aren&apos;t available for this semester yet. You can still compare planned courses below.</p>}
         </div>
       </section>
-        <div className="grid gap-5 sm:grid-cols-2"><CourseList termCode={selectedTermCode} title="Your planned courses" courses={alignedCourses.mine} published={mine?.published === true} other={theirs ? friendCourses : undefined} />{theirs ? <CourseList termCode={selectedTermCode} title={`${firstName}'s planned courses`} courses={alignedCourses.friend} published={theirs.published} other={ownCourses} /> : <section className={panel}><h2 className="text-lg font-bold">{firstName}&apos;s planned courses</h2><p className="mt-3 text-sm text-[#516f62]">Not shared with you.</p></section>}</div>
+        {!refreshing && <div className="grid gap-5 sm:grid-cols-2"><CourseList termCode={selectedTermCode} title="Your planned courses" courses={alignedCourses.mine} published={mine?.published === true} other={theirs ? friendCourses : undefined} />{theirs ? <CourseList termCode={selectedTermCode} title={`${firstName}'s planned courses`} courses={alignedCourses.friend} published={theirs.published} other={ownCourses} /> : <section className={panel}><h2 className="text-lg font-bold">{firstName}&apos;s planned courses</h2><p className="mt-3 text-sm text-[#516f62]">Not shared with you.</p></section>}</div>}
     </div>
-    {isDatabaseId(profile.id) && !refreshing && <SharedEligibility key={eligibilityVersion} friendId={profile.id} friendName={profile.name} onBusyChange={setEligibilityBusy} />}
+    {isDatabaseId(profile.id) && !refreshing && !refreshError && <SharedEligibility refreshVersion={eligibilityVersion} friendId={profile.id} friendName={profile.name} onBusyChange={setEligibilityBusy} />}
     <dialog ref={dialog} onClose={() => { setPending(null); setSharingError(""); }} onCancel={(e) => { if (busyRef.current) e.preventDefault(); }} onClick={(e) => { if (!busyRef.current && e.target === e.currentTarget) dialog.current?.close(); }} aria-labelledby="share-title" className="fixed inset-0 m-auto w-[calc(100%_-_2rem)] max-w-[460px] overflow-hidden rounded-[22px] border border-[#dce9df] bg-white p-0 text-[#102e25] shadow-[0_24px_80px_rgba(10,45,38,0.24)] backdrop:bg-[#0a2d26]/55"><div className="h-2 bg-[#0a2d26]" /><div className="p-6 sm:p-8"><h2 id="share-title" className="text-xl font-extrabold">{pending?.share ? "Share your plan?" : "Stop sharing your plan?"}</h2><div className="mt-3 h-1 w-12 rounded-full bg-[#64b66a]" /><p className="mt-4 text-sm leading-relaxed text-[#516f62]">{pending?.share ? `Allow ${profile.name} to view your ${pending.semester} planned courses and meeting times, including future changes?` : `Remove ${profile.name}'s access to your ${pending?.semester} plan?`}</p>{sharingError && <p role="alert" className="mt-4 rounded-lg border border-[#f0caca] bg-[#fff0f0] p-3 text-sm text-[#991b1b]">{sharingError}</p>}<div className="mt-6 flex justify-end gap-3"><button type="button" autoFocus disabled={busy} onClick={() => dialog.current?.close()} className={`${secondary} disabled:cursor-not-allowed disabled:opacity-50`}>Cancel</button><button type="button" disabled={busy} onClick={confirmSharing} className={primary}>{busy ? "Updating..." : pending?.share ? "Share plan" : "Stop sharing"}</button></div></div></dialog>
   </div></main>;
 }

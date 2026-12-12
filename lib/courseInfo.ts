@@ -20,7 +20,7 @@ export function parseCourseKey(
   const match = decoded
     .trim()
     .toUpperCase()
-    .match(/^([A-Z]{2,5})[-\s]?(\d{3}[A-Z]?0?)$/);
+    .match(/^([A-Z]{2,5})[-\s]?(\d{3}[A-Z]?\d?)$/);
 
   return match ? { subject: match[1], courseNumber: normalizeCourseNumber(match[2]) } : null;
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { notifyAccountChange, TRANSCRIPT_CHANGED } from "@/lib/accountRefresh";
+
 import AcademicStatusBadge from "@/components/AcademicStatusBadge";
 import { academicCounts } from "@/lib/academicGrades";
 import Link from "next/link";
@@ -201,6 +203,7 @@ export default function UploadContent() {
         setSaved(body.transcript);
         setAccount("signed_in");
         setSaveState({ status: "saved" });
+        notifyAccountChange(TRANSCRIPT_CHANGED);
         return;
       } else if (body?.error) {
         message = body.error;
@@ -234,6 +237,7 @@ export default function UploadContent() {
       }
       if (!response.ok) throw new Error("Remove failed.");
       setSaved(null);
+      notifyAccountChange(TRANSCRIPT_CHANGED);
       setSaveState((current) => (current.status === "saved" ? { status: "idle" } : current));
     } catch {
       setSavedError("Unable to remove your saved transcript. Please try again.");

@@ -105,7 +105,7 @@ export function readResults(data: unknown, term: string): CourseResult[] {
 }
 
 export function normalizePlannedCourseCodes(courses: PlannedCourse[]): PlannedCourse[] {
-  const codes = courses.map((course) => course.code.replace(/^(\S+\s+)(\d{3}[A-Z]?0?)$/i, (_, subject: string, number: string) => `${subject}${normalizeCourseNumber(number)}`));
+  const codes = courses.map((course) => course.code.replace(/^(\S+\s+)(\d{3}[A-Z]?\d?)$/i, (_, subject: string, number: string) => `${subject}${normalizeCourseNumber(number)}`));
   const counts = new Map<string, number>();
   for (const code of codes) counts.set(code, (counts.get(code) ?? 0) + 1);
   return courses.map((course, index) => counts.get(codes[index]) === 1 && codes[index] !== course.code ? { ...course, code: codes[index] } : course);

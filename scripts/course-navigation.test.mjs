@@ -48,3 +48,9 @@ test("malformed encoded course keys do not crash", () => {
   assert.equal(parseCourseKey("%ZZ"), null);
   assert.deepEqual(parseCourseKey("ICS%20111L0"), { subject: "ICS", courseNumber: "111L" });
 });
+
+test("API course keys normalize non-zero campus suffixes", () => {
+  assert.deepEqual(parseCourseKey("ICS-3142"), { subject: "ICS", courseNumber: "314" });
+  assert.deepEqual(parseCourseKey("ICS-111L2"), { subject: "ICS", courseNumber: "111L" });
+  assert.equal(courseHref("ICS", "111L2"), "/courses/ICS-111L");
+});

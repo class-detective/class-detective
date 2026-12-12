@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { verifySessionToken } from "@/lib/sessions";
-import { getFriendPlanSnapshot } from "@/lib/friendPlans";
+import { getFriendProfile } from "@/lib/friendPlans";
 import FriendContent from "./FriendContent";
 import { friendIdFromRouteKey, friendRouteKey } from "./friendPlanService";
 
@@ -22,9 +22,9 @@ async function AuthenticatedFriend({ params }: Props) {
   const { id } = await params;
   const friendId = friendIdFromRouteKey(id);
   const isDatabaseId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(friendId);
-  const snapshot = isDatabaseId ? await getFriendPlanSnapshot(String(session.userId), friendId) : null;
-  if (!snapshot) notFound();
-  const slug = friendRouteKey(snapshot.profile);
+  const profile = isDatabaseId ? await getFriendProfile(String(session.userId), friendId) : null;
+  if (!profile) notFound();
+  const slug = friendRouteKey(profile);
   if (id !== slug) redirect(`/friends/${encodeURIComponent(slug)}`);
-  return <FriendContent key={snapshot.profile.id} initialSnapshot={snapshot} />;
+  return <FriendContent key={profile.id} initialSnapshot={{ profile, ownPlans: {}, sharedPlans: {}, sharingPermissions: [] }} />;
 }

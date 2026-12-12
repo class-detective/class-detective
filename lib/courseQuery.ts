@@ -15,5 +15,5 @@ export function sectionSnapshotKey(query: CourseQuery): string {
 }
 
 export function subjectSnapshotKey(termCode: string, campusCode: string): string {
-  return `subjects:v1:${termCode}:${campusCode}`;
+  return `subjects:v2:${termCode}:${campusCode}`;
 }

@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
+import { FRIEND_COUNT_CHANGED, FRIENDS_CHANGED } from "@/lib/accountRefresh";
 import { AUTH_SESSION_CHANGED } from "@/lib/authSessionEvents";
 import { useNavigationGuard } from "@/components/NavigationGuard";
 
@@ -64,6 +65,12 @@ export default function Navbar({
           if (active && !request.signal.aborted) setIncomingCount(Number.isSafeInteger(data.count) && data.count >= 0 ? data.count : null);
         }).catch(() => { if (active && !request.signal.aborted) setIncomingCount(null); });
     }
+    function receiveCount(event: Event) {
+      const count = (event as CustomEvent<number>).detail;
+      if (!Number.isSafeInteger(count) || count < 0) return;
+      controller?.abort();
+      setIncomingCount(count);
+    }
     function authChanged() {
       setIncomingCount(null);
       refreshCount();
@@ -72,7 +79,8 @@ export default function Navbar({
     const interval = window.setInterval(refreshCount, 60_000);
     window.addEventListener("focus", refreshCount);
     document.addEventListener("visibilitychange", refreshCount);
-    window.addEventListener("class-detective:friends-changed", refreshCount);
+    window.addEventListener(FRIENDS_CHANGED, refreshCount);
+    window.addEventListener(FRIEND_COUNT_CHANGED, receiveCount);
     window.addEventListener(AUTH_SESSION_CHANGED, authChanged);
     return () => {
       active = false;
@@ -80,7 +88,8 @@ export default function Navbar({
       window.clearInterval(interval);
       window.removeEventListener("focus", refreshCount);
       document.removeEventListener("visibilitychange", refreshCount);
-      window.removeEventListener("class-detective:friends-changed", refreshCount);
+      window.removeEventListener(FRIENDS_CHANGED, refreshCount);
+      window.removeEventListener(FRIEND_COUNT_CHANGED, receiveCount);
       window.removeEventListener(AUTH_SESSION_CHANGED, authChanged);
     };
   }, [authState.status, pathname]);
