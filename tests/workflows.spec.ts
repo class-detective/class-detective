@@ -5,6 +5,7 @@ import { AboutPage, CourseBrowserPage, CourseDetailsPage, LandingPage } from './
 import { PlannerPage } from './pages/PlannerPage';
 import { UploadPage } from './pages/UploadPage';
 import { FriendPage, FriendRequestsPage, FriendsPage } from './pages/FriendsPages';
+import { addSharingFriend } from './fixtures/friends';
 
 test('landing page links to about', async ({ page }) => {
   const landing = new LandingPage(page);
@@ -191,9 +192,17 @@ test.describe('signed-in workflows', () => {
     await expect(page.getByText('No incoming requests right now.', { exact: true })).toBeVisible();
   });
 
-  test('development friend preview switches views and shares and revokes a plan', async ({ page }) => {
-    const friend = new FriendPage(page);
-    await friend.goto();
-    await friend.compareAndShare();
+  test('friend page switches views and shares and revokes a plan', async ({ page, playwright, baseURL, createStudent }) => {
+    const student = createStudent('Alex Workflow');
+    const friendSession = await playwright.request.newContext({ baseURL });
+    try {
+      await addSharingFriend(page, friendSession, student);
+      const friend = new FriendPage(page, student.fullName);
+      await friend.goto();
+      await friend.verifyAvailable();
+      await friend.compareAndShare();
+    } finally {
+      await friendSession.dispose();
+    }
   });
 });
