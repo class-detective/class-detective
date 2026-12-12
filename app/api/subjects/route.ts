@@ -1,11 +1,15 @@
-import { NextRequest, NextResponse } from "next/server";
+import { connection, NextRequest, NextResponse } from "next/server";
 import { getCachedSubjects } from "@/lib/cachedSubjects";
 import { isCatalogLocation } from "@/lib/courseQuery";
 import { snapshotHeaders } from "@/lib/courseSnapshot";
 
 export async function GET(request: NextRequest) {
+  // Same as /api/courses: the department list depends on the query string and
+  // live UH data, so stop prerendering before the try block (#111).
+  await connection();
+  const { searchParams } = new URL(request.url);
+
   try {
-    const { searchParams } = new URL(request.url);
     const termCode = searchParams.get("termCode");
     const campusCode = searchParams.get("campusCode") || "MAN";
     if (!termCode || !isCatalogLocation(termCode, campusCode)) {

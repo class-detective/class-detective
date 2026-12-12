@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, after } from "node:test";
-import { mkdtempSync, rmSync, existsSync, copyFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -11,8 +11,6 @@ const out = mkdtempSync(join(tmpdir(), "class-detective-shared-eligibility-"));
 const base = resolve(dirname(fileURLToPath(import.meta.url)), "../lib");
 try {
   execFileSync(process.execPath, [fileURLToPath(import.meta.resolve("typescript/bin/tsc")), "--strict", "--skipLibCheck", "--target", "ES2022", "--module", "commonjs", "--typeRoots", dirname(dirname(fileURLToPath(import.meta.resolve("@types/node/package.json")))), "--outDir", out, ...["sharedEligibility.ts", "eligibilityService.ts", "eligibilityChecker.ts", "prerequisiteParser.ts"].map((file) => join(base, file))], { stdio: "inherit" });
-  const generatedParser = join(base, "generatedPrerequisiteParser.js");
-  if (existsSync(generatedParser)) copyFileSync(generatedParser, join(out, "generatedPrerequisiteParser.js"));
 } catch (error) {
   rmSync(out, { recursive: true, force: true });
   throw error;

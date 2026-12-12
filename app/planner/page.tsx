@@ -4,16 +4,19 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { verifySessionToken } from "@/lib/sessions";
 import PlannerContent from "./PlannerContent";
+import { parsePlannerTarget } from "@/lib/plannerNavigation";
 
 export const metadata: Metadata = {
   title: "Course Planner | Class Detective",
   description: "Organize your upcoming semesters and plan your courses.",
 };
 
-export default function PlannerPage() {
+type Props = { searchParams: Promise<{ termCode?: string | string[]; course?: string | string[] }> };
+
+export default function PlannerPage({ searchParams }: Props) {
   return (
     <Suspense fallback={<PlannerLoading />}>
-      <AuthenticatedPlanner />
+      <AuthenticatedPlanner searchParams={searchParams} />
     </Suspense>
   );
 }
@@ -26,7 +29,7 @@ function PlannerLoading() {
   );
 }
 
-async function AuthenticatedPlanner() {
+async function AuthenticatedPlanner({ searchParams }: Props) {
   const token = (await cookies()).get("class_detective_session")?.value ?? null;
   const session = await verifySessionToken(token);
 
@@ -34,5 +37,6 @@ async function AuthenticatedPlanner() {
     redirect("/login");
   }
 
-  return <PlannerContent />;
+  const params = await searchParams;
+  return <PlannerContent target={parsePlannerTarget(params.termCode, params.course)} />;
 }

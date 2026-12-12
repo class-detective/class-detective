@@ -9,12 +9,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const out = mkdtempSync(join(tmpdir(), "class-detective-course-fallback-"));
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 after(() => rmSync(out, { recursive: true, force: true }));
-execFileSync(process.execPath, [fileURLToPath(import.meta.resolve("typescript/bin/tsc")), "--strict", "--skipLibCheck", "--target", "ES2022", "--module", "commonjs", "--typeRoots", dirname(dirname(fileURLToPath(import.meta.resolve("@types/node/package.json")))), "--rootDir", root, "--outDir", out, ...["lib/retrieveCourseSections.ts", "lib/courseCatalog.ts", "lib/courseSearch.ts", "app/planner/courseData.ts"].map((file) => join(root, file))], { stdio: "inherit" });
+execFileSync(process.execPath, [fileURLToPath(import.meta.resolve("typescript/bin/tsc")), "--strict", "--skipLibCheck", "--target", "ES2022", "--module", "commonjs", "--typeRoots", dirname(dirname(fileURLToPath(import.meta.resolve("@types/node/package.json")))), "--rootDir", root, "--outDir", out, ...["lib/retrieveCourseSections.ts", "lib/courseCatalog.ts", "lib/courseSearch.ts", "app/planner/courseData.ts", "app/planner/savedCourseValidation.ts"].map((file) => join(root, file))], { stdio: "inherit" });
 const { retrieveCourseSections, retrieveCourseSectionSnapshot } = (await import(pathToFileURL(join(out, "lib/retrieveCourseSections.js")).href)).default;
 const { fetchFromSis } = (await import(pathToFileURL(join(out, "lib/courseCatalog.js")).href)).default;
 const { groupSections, formatSeatsOpen } = (await import(pathToFileURL(join(out, "lib/courseSearch.js")).href)).default;
-const { readResults } = (await import(pathToFileURL(join(out, "app/planner/courseData.js")).href)).default;
+const { readResults, fetchCourses } = (await import(pathToFileURL(join(out, "app/planner/courseData.js")).href)).default;
 const { catalogCredits } = (await import(pathToFileURL(join(out, "lib/uhCourseData.js")).href)).default;
+const { checkSavedCourse } = (await import(pathToFileURL(join(out, "app/planner/savedCourseValidation.js")).href)).default;
+const { loadWithFallback, snapshotHeaders } = (await import(pathToFileURL(join(out, "lib/courseSnapshot.js")).href)).default;
 
 const query = { termCode: "202730", subjectCode: "ICS", campusCode: "MAN" };
 const base = { ssbsectCrn: "54558", ssbsectSubjCode: "ICS", ssbsectCrseNumb: "3140", ssbsectSeqNumb: "001" };
@@ -139,4 +141,79 @@ test("snapshot quality distinguishes complete, enrollment-only partial and missi
   const incomplete = await retrieveCourseSectionSnapshot(query);
   assert.equal(incomplete.complete, false);
   assert.equal(incomplete.cacheable, false);
+});
+
+test("a truncated enrollment response is not a complete or cacheable section list", async (t) => {
+  mockUh(t, { "base-section": [...fixtures["base-section"], { ...base, ssbsectCrn: "54559", ssbsectSeqNumb: "002" }] });
+  const snapshot = await retrieveCourseSectionSnapshot(query);
+  assert.equal(snapshot.complete, false);
+  assert.equal(snapshot.cacheable, false);
+});
+
+
+test("missing meeting records cannot be treated as a confirmed schedule change", async (t) => {
+  mockUh(t, { meetings: [] });
+  const snapshot = await retrieveCourseSectionSnapshot(query);
+  assert.equal(snapshot.data.length, 1);
+  assert.deepEqual(snapshot.data[0].meetings, []);
+  assert.equal(snapshot.complete, false);
+  assert.equal(snapshot.cacheable, false);
+});
+
+test("meeting coverage is required for every returned section, not just the subject", async (t) => {
+  mockUh(t, {
+    "section-counts": [...fixtures["section-counts"], { ...fixtures["section-counts"][0], crn: "54559", seqNumb: "002" }],
+    "base-section": [...fixtures["base-section"], { ...base, ssbsectCrn: "54559", ssbsectSeqNumb: "002" }],
+    courses: [...fixtures.courses, { ...fixtures.courses[0], ssbsectCrn1: "54559" }],
+    "course-desc": [...fixtures["course-desc"], { ...fixtures["course-desc"][0], ssbsectCrn1: "54559" }],
+  });
+  const snapshot = await retrieveCourseSectionSnapshot(query);
+  assert.equal(snapshot.data.length, 2);
+  assert.equal(snapshot.complete, false);
+  assert.equal(snapshot.cacheable, false);
+});
+
+test("orphan meeting and description records indicate a truncated section list", async (t) => {
+  for (const [endpoint, orphan] of [
+    ["meetings", { ...fixtures.meetings[0], crn: "54559" }],
+    ["course-desc", { ...fixtures["course-desc"][0], ssbsectCrn1: "54559" }],
+  ]) {
+    mockUh(t, { [endpoint]: [...fixtures[endpoint], orphan] });
+    const snapshot = await retrieveCourseSectionSnapshot(query);
+    assert.equal(snapshot.data.length, 1);
+    assert.equal(snapshot.complete, false, endpoint);
+    assert.equal(snapshot.cacheable, false, endpoint);
+    t.mock.restoreAll();
+  }
+});
+
+test("explicit asynchronous or TBA meeting records do not require days or times", async (t) => {
+  mockUh(t, { meetings: [{ crn: "54558", mtypCode: "LEC", beginTime: "", endTime: "" }] });
+  const snapshot = await retrieveCourseSectionSnapshot(query);
+  assert.equal(snapshot.complete, true);
+  assert.equal(snapshot.cacheable, true);
+  assert.equal(snapshot.data[0].meetings[0].days, "");
+  assert.equal(snapshot.data[0].meetings[0].startTime, "");
+});
+
+test("incomplete meetings preserve a good cache and cannot trigger Planner changes on a cold cache", async (t) => {
+  mockUh(t);
+  const good = await retrieveCourseSectionSnapshot(query);
+  const [saved] = readResults(good.data, query.termCode);
+  t.mock.restoreAll();
+  mockUh(t, { meetings: [] });
+  const partial = await retrieveCourseSectionSnapshot(query);
+  t.mock.restoreAll();
+
+  const original = { data: good.data, complete: true, fetchedAt: new Date() };
+  const warm = { read: async () => original, write: async () => assert.fail("must not overwrite good cache") };
+  const cold = { read: async () => null, write: async () => assert.fail("must not cache incomplete meeting data") };
+  for (const store of [warm, cold]) {
+    const response = await loadWithFallback("test", async () => partial, store);
+    t.mock.method(globalThis, "fetch", async () => Response.json(response.data, { headers: snapshotHeaders(response) }));
+    const result = await fetchCourses(query.termCode, query.subjectCode, true);
+    assert.equal(result.completeLive, false);
+    assert.equal(checkSavedCourse(saved, result, query.termCode).status, "unverified");
+    t.mock.restoreAll();
+  }
 });

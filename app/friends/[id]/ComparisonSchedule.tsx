@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import ScheduleDayPicker, { scheduleDayClass, useScheduleDay } from "@/components/ScheduleDayPicker";
+import { plannedCourseHref } from "@/lib/courseInfo";
 import { buildComparison, sharedGaps, timeLabel, type Block, type Course, type Owner } from "./comparison";
 
 const scheduleColors = [
@@ -15,6 +17,8 @@ const scheduleColors = [
 ];
 
 export type ScheduleColorCategory = Owner | "downtime";
+
+const dayNames: Record<string, string> = { Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday", Sat: "Saturday", Sun: "Sunday" };
 export type ScheduleColorIndices = Record<ScheduleColorCategory, number>;
 export const defaultScheduleColors: ScheduleColorIndices = { mine: 0, friend: 1, both: 3, downtime: 2 };
 
@@ -135,7 +139,7 @@ function positionBlocks(blocks: Block[], mode: Owner) {
   return positioned;
 }
 
-export default function ComparisonSchedule({ mine, friend, mode, friendName, colorIndices, onColorChange }: { mine: Course[]; friend: Course[]; mode: Owner; friendName: string; colorIndices: ScheduleColorIndices; onColorChange: (category: ScheduleColorCategory, index: number) => void }) {
+export default function ComparisonSchedule({ mine, friend, mode, friendName, colorIndices, onColorChange, termCode }: { termCode: string; mine: Course[]; friend: Course[]; mode: Owner; friendName: string; colorIndices: ScheduleColorIndices; onColorChange: (category: ScheduleColorCategory, index: number) => void }) {
   const { blocks, columns, firstHour, lastHour } = buildComparison(mine, friend, mode);
   const positioned = positionBlocks(blocks, mode);
   const gaps = mode === "both" ? sharedGaps(mine, friend) : [];
@@ -145,13 +149,19 @@ export default function ComparisonSchedule({ mine, friend, mode, friendName, col
   const downtimeColor = `border-dashed ${scheduleColors[colorIndices.downtime].classes}`;
   const ownerLabel = { mine: "Your class", friend: `${friendName}'s class`, both: "Same section", downtime: "Shared downtime" };
   const categories: ScheduleColorCategory[] = mode === "both" ? ["mine", "friend", "both", "downtime"] : [mode];
+  const days = columns.map((day) => ({ key: day, label: day, name: dayNames[day] ?? day }));
+  const busyDays = [...new Set(blocks.map((block) => block.day))];
+  const { active, setActive } = useScheduleDay(days, busyDays);
+  // Phones get one day column; wider screens get the whole week.
+  const gridStyle = { "--schedule-columns": columns.length, "--schedule-min-width": `${52 + columns.length * (mode === "both" ? 192 : 100)}px` } as CSSProperties;
   return <>
       <ScheduleColorLegend labels={ownerLabel} categories={categories} colorIndices={colorIndices} onColorChange={onColorChange} />
-      {!blocks.length ? <p className="mt-5 rounded-xl bg-[#f5faf5] p-5 text-sm text-[#516f62]">No scheduled meetings to display.</p> : <div className="mt-4 overflow-x-auto rounded-xl border border-[#dce9df]"><div className="grid bg-[#f9fcf9]" style={{ minWidth: 52 + columns.length * (mode === "both" ? 192 : 100), gridTemplateColumns: `52px repeat(${columns.length}, minmax(0,1fr))` }}>
+      {blocks.length > 0 && <ScheduleDayPicker days={days} active={active} busyDays={busyDays} onChange={setActive} />}
+      {!blocks.length ? <p className="mt-5 rounded-xl bg-[#f5faf5] p-5 text-sm text-[#516f62]">No scheduled meetings to display.</p> : <div className="mt-4 overflow-x-auto rounded-xl border border-[#dce9df]"><div className="grid grid-cols-[52px_minmax(0,1fr)] bg-[#f9fcf9] sm:min-w-(--schedule-min-width) sm:grid-cols-[52px_repeat(var(--schedule-columns),minmax(0,1fr))]" style={gridStyle}>
         <div className="border-b border-[#dce9df] bg-[#f5faf5]" />
-        {columns.map((day) => <div key={day} className="border-b border-l border-[#dce9df] bg-[#f5faf5] py-2 text-center text-xs font-bold">{day}</div>)}
+        {columns.map((day) => <div key={day} className={`border-b border-l border-[#dce9df] bg-[#f5faf5] py-2 text-center text-xs font-bold ${scheduleDayClass(day, active)}`}><span className="sm:hidden">{dayNames[day] ?? day}</span><span className="hidden sm:inline">{day}</span></div>)}
         <div className="relative bg-white" style={{ height }}>{hours.map((hour) => <span key={hour} className="absolute right-1.5 text-[10px] font-medium text-[#516f62]" style={{ top: (hour - firstHour) * scale + 3 }}>{timeLabel(hour).replace(":00", "")}</span>)}</div>
-        {columns.map((day) => <div key={day} className="relative border-l border-[#dce9df] bg-white" style={{ height }}>
+        {columns.map((day) => <div key={day} className={`relative border-l border-[#dce9df] bg-white ${scheduleDayClass(day, active)}`} style={{ height }}>
           {hours.map((hour) => <div key={hour} className="pointer-events-none absolute inset-x-0 border-t border-[#e5eee7]" style={{ top: (hour - firstHour) * scale }} />)}
           {mode === "both" && <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-1/2 border-l border-dashed border-[#e5eee7]" />}
           {gaps.filter((gap) => gap.day === day).map((gap) => {
@@ -161,7 +171,7 @@ export default function ComparisonSchedule({ mine, friend, mode, friendName, col
               {duration >= 22 && <div className="p-1 text-[10px] leading-tight"><span className="block truncate font-bold">Shared downtime</span>{duration >= 36 && <span className="block truncate">{duration} min</span>}{duration >= 58 && <span className="block truncate">{timeLabel(gap.start)}–{timeLabel(gap.end)}</span>}</div>}
             </div>;
           })}
-          {positioned.filter(({ block }) => block.day === day).map(({ block: b, left, width, key }) => <a key={key} href={`/courses/${encodeURIComponent(b.course.code.trim().replace(/\s+/g, "-"))}`} target="_blank" rel="noopener noreferrer" title={`${b.course.code} · ${ownerLabel[b.owner]} · ${timeLabel(b.start)}–${timeLabel(b.end)} · View course details (opens in a new tab)`} aria-label={`${b.course.code}, ${ownerLabel[b.owner]}, ${day}, ${timeLabel(b.start)} to ${timeLabel(b.end)}. View course details (opens in a new tab)`} className={`absolute block cursor-pointer overflow-hidden rounded-md border p-1 text-[10px] leading-tight transition hover:brightness-95 focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#236a3c] ${scheduleColors[colorIndices[b.owner]].classes}`} style={{ top: (b.start - firstHour) * scale, height: (b.end - b.start) * scale, left: `calc(${left}% + 2px)`, width: `calc(${width}% - 4px)` }}><span className="block truncate text-[11px] font-extrabold">{b.course.code}</span>{b.end-b.start>=35 && <span className="block text-[10px] leading-[11px]">{timeRangeLabel(b.start, b.end)}</span>}</a>)}
+          {positioned.filter(({ block }) => block.day === day).map(({ block: b, left, width, key }) => <a key={key} href={plannedCourseHref(b.course.code, termCode)} target="_blank" rel="noopener noreferrer" title={`${b.course.code} · ${ownerLabel[b.owner]} · ${timeLabel(b.start)}–${timeLabel(b.end)} · View course details (opens in a new tab)`} aria-label={`${b.course.code}, ${ownerLabel[b.owner]}, ${day}, ${timeLabel(b.start)} to ${timeLabel(b.end)}. View course details (opens in a new tab)`} className={`absolute block cursor-pointer overflow-hidden rounded-md border p-1 text-[10px] leading-tight transition hover:brightness-95 focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#236a3c] ${scheduleColors[colorIndices[b.owner]].classes}`} style={{ top: (b.start - firstHour) * scale, height: (b.end - b.start) * scale, left: `calc(${left}% + 2px)`, width: `calc(${width}% - 4px)` }}><span className="block truncate text-[11px] font-extrabold">{b.course.code}</span>{b.end-b.start>=35 && <span className="block text-[10px] leading-[11px]">{timeRangeLabel(b.start, b.end)}</span>}</a>)}
         </div>)}
       </div></div>}
   </>;

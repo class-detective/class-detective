@@ -123,7 +123,7 @@ export default function FriendRequestsContent() {
   return (
     <main className="w-full flex-1 bg-[#f0f6f1] text-[#102e25]">
       <div className="mx-auto max-w-4xl px-5 py-9 sm:px-8 sm:py-12 lg:px-12">
-        <Link href="/friends" className="text-sm font-semibold text-[#215735] underline decoration-[#9dbda4] underline-offset-4 hover:text-[#176c30]">Back to Friends</Link>
+        <Link href="/friends" className="inline-flex min-h-10 items-center text-sm font-semibold text-[#215735] underline decoration-[#9dbda4] underline-offset-4 hover:text-[#176c30]">Back to Friends</Link>
         <header className="mb-8 mt-6">
           <p className="mb-2 text-xs font-bold uppercase tracking-widest text-[#368454]">Social</p>
           <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Friend Requests</h1>

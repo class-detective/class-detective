@@ -102,11 +102,13 @@ export function createFriendService(fetcher: Fetcher = fetch): FriendService {
     return body;
   }
 
-  function update(action: FriendAction, userId: string): Promise<FriendSnapshot> {
-    return request(
+  async function update(action: FriendAction, userId: string): Promise<FriendSnapshot> {
+    const snapshot = await request(
       { method: "POST", body: JSON.stringify({ action, userId }) },
       isSnapshot
     );
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("class-detective:friends-changed"));
+    return snapshot;
   }
 
   const getSnapshot = () => request({ method: "GET" }, isAccountSnapshot);

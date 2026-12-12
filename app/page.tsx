@@ -6,19 +6,19 @@ import Link from "next/link";
 
 const features = [
   {
-    title: "Upload Transcripts",
-    description: "Use your academic history to check eligibility.",
-    icon: "/images/features/clipboard-check.png",
-  },
-  {
-    title: "Search Courses",
-    description: "Discover courses that you're eligible to register for.",
+    title: "Discover Courses",
+    description: "Find courses based on your academic history.",
     icon: "/images/features/search.png",
   },
   {
     title: "Plan Ahead",
-    description: "Explore courses and build your next semester.",
+    description: "Build and organize your future semesters.",
     icon: "/images/features/bookmark.png",
+  },
+  {
+    title: "Plan Together",
+    description: "Compare schedules and discover classes to take with friends.",
+    icon: "/images/features/handshake.png",
   },
 ];
 
@@ -51,23 +51,24 @@ export default function Home() {
             <div className="w-full max-w-4xl">
 
               <h1 className="text-4xl font-extrabold leading-[1.12] tracking-tight sm:text-5xl lg:text-6xl xl:text-7xl">
-                Find the classes you&apos;re eligible to take.
+                Discover courses. Plan ahead. Succeed together.
               </h1>
 
               <p className="mt-7 max-w-3xl text-lg leading-relaxed text-white/95 sm:text-xl lg:text-2xl">
-                Class Detective helps students easily discover courses they
-                can take based on their academic history, without having to
-                sift through pages of course catalogs.
+                Class Detective helps UH students discover courses based on their
+                academic history, build semester plans, and connect with friends
+                to find classes they can take together.
               </p>
 
               <div className="mt-9 flex flex-wrap gap-4">
 
-                <Link
-                  href="/signup"
+                {/* Resolve the current session on click, rather than prefetching a personalized redirect. */}
+                <a
+                  href="/get-started"
                   className="inline-flex min-h-14 items-center justify-center gap-3 rounded-xl bg-[#a3ee95] px-7 py-3 text-base font-bold text-[#082b23] transition-colors hover:bg-[#bef9b2] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white sm:text-lg"
                 >
                   Get started <span aria-hidden="true">→</span>
-                </Link>
+                </a>
 
                 <Link
                   href="/about"

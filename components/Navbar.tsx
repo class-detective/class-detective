@@ -47,6 +47,43 @@ export default function Navbar({
   const router = useRouter();
   const { confirmNavigation } = useNavigationGuard();
   const [authState, setAuthState] = useState<AuthState>(initialAuthState);
+  const [incomingCount, setIncomingCount] = useState<number | null>(null);
+  useEffect(() => {
+    if (authState.status !== "signedIn") return;
+    let controller: AbortController | null = null;
+    let active = true;
+    function refreshCount() {
+      if (!active || document.visibilityState !== "visible") return;
+      controller?.abort();
+      const request = new AbortController();
+      controller = request;
+      void fetch("/api/friends/incoming-count", { cache: "no-store", signal: request.signal })
+        .then(async (response) => {
+          if (!response.ok) throw new Error("Request count unavailable");
+          const data = await response.json();
+          if (active && !request.signal.aborted) setIncomingCount(Number.isSafeInteger(data.count) && data.count >= 0 ? data.count : null);
+        }).catch(() => { if (active && !request.signal.aborted) setIncomingCount(null); });
+    }
+    function authChanged() {
+      setIncomingCount(null);
+      refreshCount();
+    }
+    refreshCount();
+    const interval = window.setInterval(refreshCount, 60_000);
+    window.addEventListener("focus", refreshCount);
+    document.addEventListener("visibilitychange", refreshCount);
+    window.addEventListener("class-detective:friends-changed", refreshCount);
+    window.addEventListener(AUTH_SESSION_CHANGED, authChanged);
+    return () => {
+      active = false;
+      controller?.abort();
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshCount);
+      document.removeEventListener("visibilitychange", refreshCount);
+      window.removeEventListener("class-detective:friends-changed", refreshCount);
+      window.removeEventListener(AUTH_SESSION_CHANGED, authChanged);
+    };
+  }, [authState.status, pathname]);
 
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutNotice, setLogoutNotice] = useState<"success" | "error" | null>(null);
@@ -108,11 +145,13 @@ export default function Navbar({
 
           if (response.status === 401) {
             if (unauthorized > 0) {
+              setIncomingCount(null);
               setAuthState({ status: "signedOut" });
               finish();
             } else if (attempt < 2) {
               retry(attempt, 1);
             } else {
+              setIncomingCount(null);
               setAuthState({ status: "error" });
               finish();
             }
@@ -137,6 +176,7 @@ export default function Navbar({
             return;
           }
           console.error("Unable to verify student account session:", error);
+          setIncomingCount(null);
           setAuthState({ status: "error" });
           finish();
         }
@@ -186,6 +226,7 @@ export default function Navbar({
       }
 
       setAuthState({ status: "signedOut" });
+      setIncomingCount(null);
       setLogoutNotice("success");
       router.replace("/");
     } catch (error) {
@@ -201,7 +242,7 @@ export default function Navbar({
     pathname !== null && (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
 
   const navLinkClass = (href: string) =>
-    `pb-1 transition-colors hover:text-white ${
+    `py-2 transition-colors hover:text-white lg:py-0 lg:pb-1 ${
       isActive(href)
         ? "border-b-2 border-[#92e588] text-white"
         : "text-white/85"
@@ -230,15 +271,15 @@ export default function Navbar({
             </span>
           </Link>
 
-          <div className="order-3 flex w-full items-center justify-center gap-6 text-sm font-semibold sm:gap-9 sm:text-base lg:order-2 lg:w-auto">
+          <div className="order-3 flex w-full flex-wrap items-center justify-center gap-x-5 gap-y-1 text-sm font-semibold sm:gap-x-9 sm:text-base lg:order-2 lg:w-auto">
             <Link href="/courses" onNavigate={guardNavigation} aria-current={isActive("/courses") ? "page" : undefined} className={navLinkClass("/courses")}>
               Courses
             </Link>
             {authState.status === "loading" && (
               <>
-                <span aria-hidden="true" className="invisible pb-1">Planner</span>
-                <span aria-hidden="true" className="invisible pb-1">Friends</span>
-                <span aria-hidden="true" className="invisible pb-1">Upload</span>
+                <span aria-hidden="true" className="invisible py-2 lg:py-0 lg:pb-1">Planner</span>
+                <span aria-hidden="true" className="invisible py-2 lg:py-0 lg:pb-1">Academic History</span>
+                <span aria-hidden="true" className="invisible py-2 lg:py-0 lg:pb-1">Friends</span>
               </>
             )}
             {authState.status === "signedIn" && (
@@ -246,17 +287,19 @@ export default function Navbar({
                 <Link href="/planner" aria-current={isActive("/planner") ? "page" : undefined} className={navLinkClass("/planner")}>
                   Planner
                 </Link>
-                <Link href="/friends" onNavigate={guardNavigation} aria-current={isActive("/friends") ? "page" : undefined} className={navLinkClass("/friends")}>
-                  Friends
+                <Link href="/academic-history" onNavigate={guardNavigation} aria-current={isActive("/academic-history") ? "page" : undefined} className={navLinkClass("/academic-history")}>
+                  Academic History
                 </Link>
-                <Link href="/upload" onNavigate={guardNavigation} aria-current={isActive("/upload") ? "page" : undefined} className={navLinkClass("/upload")}>
-                  Upload
+                <Link href="/friends" onNavigate={guardNavigation} aria-current={isActive("/friends") ? "page" : undefined} className={`${navLinkClass("/friends")} inline-flex items-center gap-1.5`}>
+                  Friends{incomingCount !== null && incomingCount > 0 && <span data-testid="navbar-friend-requests" aria-label={`${incomingCount} incoming friend requests`} className="rounded-full bg-[#a3ee95] px-1.5 py-0.5 text-xs font-bold leading-none text-[#0a2d26] tabular-nums">{incomingCount > 99 ? "99+" : incomingCount}</span>}
                 </Link>
               </>
             )}
-            <Link href="/about" onNavigate={guardNavigation} aria-current={isActive("/about") ? "page" : undefined} className={navLinkClass("/about")}>
-              About
-            </Link>
+            {authState.status === "signedOut" && (
+              <Link href="/about" onNavigate={guardNavigation} aria-current={isActive("/about") ? "page" : undefined} className={navLinkClass("/about")}>
+                About
+              </Link>
+            )}
           </div>
 
           <div className="order-2 ml-auto flex items-center gap-2 text-sm font-semibold sm:gap-3 lg:order-3">

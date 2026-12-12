@@ -18,7 +18,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Class Detective",
-  description: "Find the classes you're eligible to take.",
+  description: "Discover courses, build semester plans, and find classes to take with friends at UH.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

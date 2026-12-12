@@ -17,7 +17,7 @@ export class UploadPage extends BasePage {
     await expect(fileInput).toHaveAttribute('data-hydrated', 'true');
     await fileInput.setInputFiles(resolve('tests/fixtures/transcript.csv'));
     await expect(this.page.getByText('CSV converted', { exact: true })).toBeVisible();
-    await expect(this.page.getByRole('row').filter({ hasText: 'ICS 111' })).toContainText('Completed');
+    await expect(this.page.getByRole('row').filter({ hasText: 'ICS 111' })).toContainText('Passed');
     await expect(this.page.getByRole('row').filter({ hasText: 'ICS 111' })).toContainText('Introduction to Computer Science');
   }
 
@@ -38,7 +38,10 @@ export class UploadPage extends BasePage {
   async saveToProfile(buttonName = 'Save to my profile') {
     await this.page.getByRole('button', { name: buttonName, exact: true }).click();
     await expect(this.page.getByText('Saved to your profile.', { exact: true })).toBeVisible();
-    await expect(this.page.getByRole('button', { name: 'Saved', exact: true })).toBeDisabled();
+    const results = this.page.getByRole('region', { name: 'Review your courses' });
+    await expect(results.getByRole('link', { name: 'View Academic History', exact: true })).toHaveAttribute('href', '/academic-history');
+    await expect(results.getByRole('link', { name: 'Browse Courses', exact: true })).toHaveAttribute('href', '/courses');
+    await expect(results.getByRole('button', { name: /save to my profile|replace saved transcript/i })).toHaveCount(0);
   }
 
   async verifySavedTranscript(fileName: string, type: 'PDF' | 'CSV') {

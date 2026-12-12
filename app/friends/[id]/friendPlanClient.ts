@@ -1,5 +1,4 @@
 import type { FriendPlanService, FriendPlanSnapshot, Plans } from "./friendPlanService";
-import { createMockFriendPlanService } from "./mockFriendPlanService";
 import { days, type Course, type Plan, type Semester } from "./comparison";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -17,6 +16,7 @@ function isCourse(value: unknown): value is Course {
     typeof value.code === "string" &&
     typeof value.name === "string" &&
     (typeof value.sectionId === "string" || value.sectionId === null) &&
+    (value.referenceTermCode === undefined || (typeof value.referenceTermCode === "string" && /^\d{4}(10|30|40)$/.test(value.referenceTermCode))) &&
     Array.isArray(value.meetings) &&
     value.meetings.every((meeting) =>
       isRecord(meeting) &&
@@ -50,9 +50,6 @@ function isSnapshot(value: unknown): value is FriendPlanSnapshot {
 
 export function createFriendPlanService(initialSnapshot: FriendPlanSnapshot, fetcher: typeof fetch = fetch): FriendPlanService {
   const { id: friendId } = initialSnapshot.profile;
-  if (process.env.NODE_ENV === "development" && !/^[0-9a-f-]{36}$/i.test(friendId)) {
-    return createMockFriendPlanService(initialSnapshot);
-  }
 
   async function request(method: "GET" | "POST", body?: { semester: Semester; share: boolean }) {
     const response = await fetcher(`/api/friends/${encodeURIComponent(friendId)}/plans`, {

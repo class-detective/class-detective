@@ -19,6 +19,7 @@ function toPlannerSemesters(semesters: SemesterPlan[]): PlannerSemester[] {
     courses: courses.map((course) => ({
       status: course.status,
       termCode: course.termCode,
+      ...(course.status === "provisional" ? { referenceTermCode: course.referenceTermCode } : {}),
       crn: course.crn,
       section: course.section,
       code: course.code,

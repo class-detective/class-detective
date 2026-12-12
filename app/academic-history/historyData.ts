@@ -1,7 +1,9 @@
+import { academicCounts, academicStatus, type AcademicStatus } from "../../lib/academicGrades";
+import { courseHref, parseCourseKey } from "../../lib/courseInfo";
 import type { TranscriptCourse } from "../../scripts/transcript-converter.mjs";
 
 export type AcademicCourse = TranscriptCourse;
-export type HistoryFilter = "all" | "completed" | "in_progress";
+export type HistoryFilter = "all" | AcademicStatus;
 
 const seasons = ["spring", "summer", "fall", "winter"];
 
@@ -29,22 +31,23 @@ export function groupCourses(courses: AcademicCourse[]) {
 }
 
 export function summarizeCourses(courses: AcademicCourse[]) {
-  const completed = courses.filter((course) => course.status === "completed").length;
-  return {
-    total: courses.length,
-    completed,
-    inProgress: courses.length - completed,
-    credits: Number(courses.reduce((sum, course) => sum + course.credits, 0).toFixed(2)),
-  };
+  return academicCounts(courses);
 }
 
 export function filterCourses(courses: AcademicCourse[], search: string, status: HistoryFilter) {
   const query = search.trim().toLowerCase();
   return courses.filter((course) => {
-    if (status !== "all" && course.status !== status) return false;
+    if (status !== "all" && academicStatus(course) !== status) return false;
     const text = `${course.subject} ${course.courseNumber} ${course.title}`.toLowerCase();
     const code = `${course.subject}${course.courseNumber}`.toLowerCase();
     const compactQuery = query.replace(/[\s-]+/g, "");
     return !query || query.split(/\s+/).every((part) => text.includes(part)) || (compactQuery !== "" && code.includes(compactQuery));
   });
+}
+
+/** The transcript does not identify a campus. Link to the default catalog as a reference, not a historical offering. */
+export function academicCourseHref(course: AcademicCourse): string | null {
+  if (course.level.trim().toLowerCase() === "transfer") return null;
+  const key = parseCourseKey(`${course.subject.trim()} ${course.courseNumber.trim()}`);
+  return key ? courseHref(key.subject, key.courseNumber) : null;
 }

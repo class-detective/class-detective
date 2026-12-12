@@ -1,9 +1,9 @@
-
 "use client";
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, use, useEffect, useMemo, useRef, useState } from "react";
+import { browser } from "react-dom";
 import CachedCourseNotice from "@/components/CachedCourseNotice";
 import { cachedAtFromHeaders } from "@/lib/courseSnapshot";
 import useCourses from "@/components/useCourses";
@@ -18,6 +18,14 @@ import {
 } from "@/lib/eligibilityService";
 import { courseHref } from "@/lib/courseInfo";
 import {
+  COURSE_BROWSE_CAMPUSES as CAMPUSES,
+  COURSE_BROWSE_SEMESTERS as SEMESTERS,
+  courseCampusName,
+  courseBrowseHref,
+  initialCourseBrowseState,
+  saveCourseBrowseState,
+} from "@/lib/courseBrowseState";
+import {
   formatCredits,
   formatSeatsOpen,
   groupSections,
@@ -27,59 +35,51 @@ import {
 
 type Section = ReturnType<typeof useCourses>["courses"][number];
 
-interface SemesterOption {
-  label: string;
-  code: string;
+export default function CoursesPage() {
+  return (
+    <Suspense fallback={<CoursesFallback />}>
+      <CourseBrowser />
+    </Suspense>
+  );
 }
 
-const SEMESTERS: SemesterOption[] = [
-  { label: "Spring 2027", code: "202730" },
-  { label: "Spring Extension 2027", code: "202733" },
-  { label: "Fall 2026", code: "202710" },
-  { label: "Fall Extension 2026", code: "202713" },
-  { label: "Summer 2026", code: "202640" },
-  { label: "Summer Extension 2026", code: "202643" },
-  { label: "Spring 2026", code: "202630" },
-  { label: "Spring Extension 2026", code: "202633" },
-];
+// Shown in the prerendered HTML until the browser restores the last search.
+function CoursesFallback() {
+  return (
+    <main className="w-full flex-1 bg-[#f0f6f1] px-5 py-10 text-[#16362e] sm:px-8 lg:px-12 lg:py-14">
+      <div className="mx-auto w-full max-w-5xl">
+        <h1 className="text-3xl font-extrabold tracking-tight text-[#102e25] sm:text-4xl">
+          Browse Courses
+        </h1>
+        <p role="status" className="mt-2 text-base text-[#557166] sm:text-lg">
+          Loading courses…
+        </p>
+      </div>
+    </main>
+  );
+}
 
-const CAMPUSES = [
-  { code: "HAW", name: "Hawaii Community College" },
-  { code: "HON", name: "Honolulu Community College" },
-  { code: "KAP", name: "Kapiolani Community College" },
-  { code: "KAU", name: "Kauai Community College" },
-  { code: "LEE", name: "Leeward Community College" },
-  { code: "HIL", name: "University of Hawaii at Hilo" },
-  { code: "MAN", name: "University of Hawaii at Manoa" },
-  { code: "MAU", name: "University of Hawaii Maui College" },
-  { code: "WOA", name: "University of Hawaii - West Oahu" },
-  { code: "WIN", name: "Windward Community College" },
-] as const;
-
-const DEFAULT_SUBJECT = "ICS";
-const DEFAULT_TERM_CODE = "202730";
-const DEFAULT_CAMPUS = "MAN";
-
-export default function CoursesPage() {
+function CourseBrowser() {
+  // The last search lives in the URL and this tab's sessionStorage, which only
+  // exist in the browser, so this part of the page is not prerendered.
+  use(browser("Course Browse restores your last search from the URL and this tab's session."));
+  const [initial] = useState(() => initialCourseBrowseState(window.location.search));
   const historyState = useEligibilityHistory();
 
   const [selectedTermCode, setSelectedTermCode] =
-    useState(DEFAULT_TERM_CODE);
+    useState(initial.termCode);
   const [selectedCampus, setSelectedCampus] =
-    useState(DEFAULT_CAMPUS);
+    useState(initial.campusCode);
 
   const selectedSemester =
     SEMESTERS.find(
       (semester) => semester.code === selectedTermCode
     ) ?? SEMESTERS[0];
 
-  const selectedCampusName =
-    CAMPUSES.find(
-      (campus) => campus.code === selectedCampus
-    )?.name ?? selectedCampus;
+  const selectedCampusName = courseCampusName(selectedCampus);
 
   const [selectedSubject, setSelectedSubject] =
-    useState(DEFAULT_SUBJECT);
+    useState(initial.subject);
   const [subjectCodes, setSubjectCodes] = useState<string[]>([]);
   const [subjectSearch, setSubjectSearch] = useState("");
   const [subjectDropdownOpen, setSubjectDropdownOpen] =
@@ -95,8 +95,64 @@ export default function CoursesPage() {
     selectedCampus
   );
 
-  const [query, setQuery] = useState("");
-  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [query, setQuery] = useState(initial.query);
+  const [openKey, setOpenKey] = useState<string | null>(initial.openKey);
+  const [selectedDays, setSelectedDays] = useState<string[]>(initial.days);
+  const [meetingStartTime, setMeetingStartTime] = useState(initial.startTime);
+  const [meetingEndTime, setMeetingEndTime] = useState(initial.endTime);
+  const [selectedInstructor, setSelectedInstructor] = useState(initial.instructor);
+  const [instructorSearch, setInstructorSearch] = useState("");
+  const [instructorDropdownOpen, setInstructorDropdownOpen] =
+    useState(false);
+  const [selectedLevel, setSelectedLevel] = useState(initial.level);
+  const [selectedCredits, setSelectedCredits] = useState(initial.credits);
+  // Reopen the filter panel when coming back with filters applied.
+  const [filtersOpen, setFiltersOpen] = useState(
+    () =>
+      initial.days.length > 0 ||
+      Boolean(initial.startTime || initial.endTime || initial.instructor || initial.level || initial.credits)
+  );
+  // Bring the course that was open back into view once its row is listed again.
+  const scrollToKey = useRef(initial.openKey);
+
+  // Keep the URL and this tab's saved state in step with what is on screen, so
+  // the browser's back button, a reload, the navbar link and "Back to search"
+  // all return to the same results.
+  useEffect(() => {
+    const state = {
+      termCode: selectedTermCode,
+      campusCode: selectedCampus,
+      subject: selectedSubject,
+      query,
+      days: selectedDays,
+      startTime: meetingStartTime,
+      endTime: meetingEndTime,
+      instructor: selectedInstructor,
+      level: selectedLevel,
+      credits: selectedCredits,
+      openKey,
+    };
+    saveCourseBrowseState(state);
+    const href = courseBrowseHref(state);
+    if (
+      window.location.pathname === "/courses" &&
+      `${window.location.pathname}${window.location.search}` !== href
+    ) {
+      window.history.replaceState(null, "", href);
+    }
+  }, [
+    selectedTermCode,
+    selectedCampus,
+    selectedSubject,
+    query,
+    selectedDays,
+    meetingStartTime,
+    meetingEndTime,
+    selectedInstructor,
+    selectedLevel,
+    selectedCredits,
+    openKey,
+  ]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -170,20 +226,53 @@ export default function CoursesPage() {
     [courses]
   );
 
+  const instructorOptions = useMemo(() => {
+    const names = courses.flatMap((section) =>
+      section.instructors
+        .map((person) =>
+          `${person.firstName} ${person.lastName}`.trim()
+        )
+        .filter(Boolean)
+    );
+
+    return [...new Set(names)].sort((a, b) =>
+      a.localeCompare(b)
+    );
+  }, [courses]);
+
+  const levelOptions = useMemo(() => {
+    const levels = allCourses
+      .map((course) => getCourseLevel(course.courseNumber))
+      .filter((level): level is number => level !== null)
+      .map((level) => (level >= 500 ? 500 : level));
+
+    return [...new Set(levels)].sort((a, b) => a - b);
+  }, [allCourses]);
+
+  const creditOptions = useMemo(() => {
+    const credits = allCourses
+      .map((course) => getNumericCredits(course.credits))
+      .filter((credit): credit is number => credit !== null);
+
+    return [...new Set(credits)].sort((a, b) => a - b);
+  }, [allCourses]);
+
+  const filteredInstructors = useMemo(
+    () =>
+      instructorOptions.filter((name) =>
+        name
+          .toLowerCase()
+          .includes(instructorSearch.trim().toLowerCase())
+      ),
+    [instructorOptions, instructorSearch]
+  );
+
   const eligibilityByCourse = useMemo(() => {
     if (historyState.status !== "signed_in") {
       return new Map<string, EligibilityResult>();
     }
 
     const history = historyState.history;
-    if (process.env.NODE_ENV === "development") {
-      allCourses
-        .filter(
-          (course) =>
-            course.subject === "MATH" &&
-            course.courseNumber === "252A"
-        )
-    }
 
     return new Map(
       allCourses.map((course) => [
@@ -196,22 +285,112 @@ export default function CoursesPage() {
               (section) => section.description?.trim()
             )?.description,
           },
-          history,
+          history
         ),
       ])
     );
   }, [allCourses, historyState]);
 
   const results = useMemo(
-    () => allCourses.filter((course) => matchesSearch(course, query)),
-    [allCourses, query]
+    () =>
+      allCourses.filter((course) => {
+        if (!matchesSearch(course, query)) return false;
+
+        const courseLevel = getCourseLevel(course.courseNumber);
+
+        if (selectedLevel) {
+          const requestedLevel = Number(selectedLevel);
+
+          if (courseLevel === null) return false;
+
+          if (
+            requestedLevel === 500
+              ? courseLevel < 500
+              : courseLevel !== requestedLevel
+          ) {
+            return false;
+          }
+        }
+
+        if (selectedCredits) {
+          const credits = getNumericCredits(course.credits);
+
+          if (
+            credits === null ||
+            credits !== Number(selectedCredits)
+          ) {
+            return false;
+          }
+        }
+
+        return course.sections.some((section) => {
+          const instructorMatches =
+            !selectedInstructor ||
+            section.instructors.some(
+              (person) =>
+                `${person.firstName} ${person.lastName}`.trim() ===
+                selectedInstructor
+            );
+
+          return (
+            instructorMatches &&
+            sectionMatchesMeetingFilters(
+              section,
+              selectedDays,
+              meetingStartTime,
+              meetingEndTime
+            )
+          );
+        });
+      }),
+    [
+      allCourses,
+      query,
+      selectedDays,
+      meetingStartTime,
+      meetingEndTime,
+      selectedInstructor,
+      selectedLevel,
+      selectedCredits,
+    ]
   );
+
+  useEffect(() => {
+    const key = scrollToKey.current;
+    if (!key || loading) return;
+    scrollToKey.current = null;
+    if (results.some((course) => course.key === key)) {
+      document
+        .getElementById(`course-${key}`)
+        ?.scrollIntoView({ block: "center" });
+    }
+  }, [results, loading]);
+
+  const activeFilterCount =
+    selectedDays.length +
+    Number(Boolean(meetingStartTime || meetingEndTime)) +
+    Number(Boolean(selectedInstructor)) +
+    Number(Boolean(selectedLevel)) +
+    Number(Boolean(selectedCredits));
+
+  function clearFilters() {
+    setSelectedDays([]);
+    setMeetingStartTime("");
+    setMeetingEndTime("");
+    setSelectedInstructor("");
+    setInstructorSearch("");
+    setSelectedLevel("");
+    setSelectedCredits("");
+  }
 
   function handleSemesterChange(termCode: string) {
     setSelectedTermCode(termCode);
     setSubjectDropdownOpen(false);
     setSubjectSearch("");
     setQuery("");
+    setSelectedInstructor("");
+    setInstructorSearch("");
+    setInstructorDropdownOpen(false);
     setOpenKey(null);
   }
 
@@ -220,6 +399,9 @@ export default function CoursesPage() {
     setSubjectDropdownOpen(false);
     setSubjectSearch("");
     setQuery("");
+    setSelectedInstructor("");
+    setInstructorSearch("");
+    setInstructorDropdownOpen(false);
     setOpenKey(null);
   }
 
@@ -235,6 +417,7 @@ export default function CoursesPage() {
             Search {selectedSubject} courses offered at{" "}
             {selectedCampusName} in {selectedSemester.label}.
           </p>
+
           <CourseEligibility state={historyState} />
         </header>
 
@@ -261,6 +444,309 @@ export default function CoursesPage() {
               autoComplete="off"
               className="block h-14 w-full rounded-xl border border-[#bfcec5] bg-white py-3 pl-12 pr-4 text-base text-[#17382e] shadow-sm outline-none transition-colors placeholder:text-[#82968c] focus:border-[#278447] focus:ring-2 focus:ring-[#278447]/20"
             />
+          </div>
+
+          <div className="mt-4 rounded-xl border border-[#cfddd4] bg-white p-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setFiltersOpen((open) => !open)}
+                aria-expanded={filtersOpen}
+                className="flex min-h-10 items-center gap-2 font-semibold text-[#2c5246] hover:text-[#1f6b37]"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 20 20"
+                  className="h-5 w-5 fill-current"
+                >
+                  <path d="M3 4a1 1 0 0 1 1-1h12a1 1 0 0 1 .8 1.6L12 10.5V16a1 1 0 0 1-1.45.9l-2-1A1 1 0 0 1 8 15v-4.5L3.2 4.6A1 1 0 0 1 3 4Z" />
+                </svg>
+
+                Filters
+
+                {activeFilterCount > 0 && (
+                  <span className="rounded-full bg-[#e3f6df] px-2 py-0.5 text-xs font-bold text-[#1f6b37]">
+                    {activeFilterCount} active
+                  </span>
+                )}
+
+                <span className="text-xs">
+                  {filtersOpen ? "▲" : "▼"}
+                </span>
+              </button>
+
+              {activeFilterCount > 0 && (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="text-sm font-semibold text-[#557166] underline underline-offset-2 hover:text-[#1f6b37]"
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
+
+            {filtersOpen && (
+              <div className="mt-4 grid gap-4 border-t border-[#e4ece7] pt-4 sm:grid-cols-2 lg:grid-cols-3">
+                <fieldset>
+                  <legend className="mb-2 text-sm font-bold text-[#2c5246]">
+                    Meeting day
+                  </legend>
+
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      ["M", "Mon"],
+                      ["T", "Tue"],
+                      ["W", "Wed"],
+                      ["R", "Thu"],
+                      ["F", "Fri"],
+                      ["S", "Sat"],
+                    ].map(([value, label]) => {
+                      const selected = selectedDays.includes(value);
+
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() =>
+                            setSelectedDays((current) =>
+                              selected
+                                ? current.filter((day) => day !== value)
+                                : [...current, value]
+                            )
+                          }
+                          className={`rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${
+                            selected
+                              ? "border-[#278447] bg-[#e3f6df] text-[#1f6b37]"
+                              : "border-[#dbe6df] bg-white text-[#557166] hover:bg-[#f7fbf8]"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <p className="mt-1 text-xs text-[#82968c]">
+                    Selecting multiple days requires the class to meet on
+                    all selected days.
+                  </p>
+                </fieldset>
+
+                <fieldset>
+                  <legend className="mb-2 text-sm font-bold text-[#2c5246]">
+                    Meeting time
+                  </legend>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="text-xs text-[#557166]">
+                      Starts around
+                      <input
+                        type="time"
+                        value={meetingStartTime}
+                        onChange={(event) =>
+                          setMeetingStartTime(event.target.value)
+                        }
+                        className="mt-1 w-full rounded-lg border border-[#dbe6df] bg-white px-2 py-2 text-sm text-[#17382e] outline-none focus:border-[#278447] focus:ring-2 focus:ring-[#278447]/20"
+                      />
+                    </label>
+
+                    <label className="text-xs text-[#557166]">
+                      Ends around
+                      <input
+                        type="time"
+                        value={meetingEndTime}
+                        onChange={(event) =>
+                          setMeetingEndTime(event.target.value)
+                        }
+                        className="mt-1 w-full rounded-lg border border-[#dbe6df] bg-white px-2 py-2 text-sm text-[#17382e] outline-none focus:border-[#278447] focus:ring-2 focus:ring-[#278447]/20"
+                      />
+                    </label>
+                  </div>
+
+                  <p className="mt-1 text-xs text-[#82968c]">
+                    Shows meetings that overlap this time window.
+                  </p>
+                </fieldset>
+
+                <div className="relative min-w-0 self-start">
+                  <label
+                    className="mb-2 block text-sm font-bold text-[#2c5246]"
+                    htmlFor="instructor-filter-trigger"
+                  >
+                    Instructor
+                  </label>
+
+                  <button
+                    id="instructor-filter-trigger"
+                    type="button"
+                    onClick={() => {
+                      setInstructorDropdownOpen((open) => !open);
+                      setInstructorSearch("");
+                    }}
+                    aria-expanded={instructorDropdownOpen}
+                    aria-haspopup="listbox"
+                    className="flex w-full items-center justify-between rounded-lg border border-[#dbe6df] bg-white px-3 py-2.5 text-left text-sm text-[#2c5246] outline-none hover:bg-[#f7fbf8] focus:border-[#278447] focus:ring-2 focus:ring-[#278447]/20"
+                  >
+                    <span
+                      className={
+                        selectedInstructor
+                          ? "font-medium"
+                          : "text-[#82968c]"
+                      }
+                    >
+                      {selectedInstructor || "All instructors"}
+                    </span>
+
+                    <span aria-hidden="true">▾</span>
+                  </button>
+
+                  {instructorDropdownOpen && (
+                    <>
+                      <button
+                        type="button"
+                        aria-label="Close instructor dropdown"
+                        className="fixed inset-0 z-10 cursor-default"
+                        onClick={() =>
+                          setInstructorDropdownOpen(false)
+                        }
+                      />
+
+                      <div className="absolute left-0 top-full z-20 mt-2 w-full overflow-hidden rounded-xl border border-[#cfddd4] bg-white shadow-lg">
+                        <div className="border-b border-[#e4ece7] p-2">
+                          <label
+                            htmlFor="instructor-filter-search"
+                            className="sr-only"
+                          >
+                            Search instructors
+                          </label>
+
+                          <input
+                            id="instructor-filter-search"
+                            type="search"
+                            value={instructorSearch}
+                            onChange={(event) =>
+                              setInstructorSearch(event.target.value)
+                            }
+                            placeholder="Search instructors..."
+                            autoComplete="off"
+                            autoFocus
+                            className="w-full rounded-lg border border-[#dbe6df] px-3 py-2.5 text-sm text-[#17382e] outline-none placeholder:text-[#82968c] focus:border-[#278447] focus:ring-2 focus:ring-[#278447]/20"
+                          />
+                        </div>
+
+                        <div
+                          role="listbox"
+                          aria-label="Available instructors"
+                          className="max-h-60 overflow-y-auto p-1"
+                        >
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={!selectedInstructor}
+                            onClick={() => {
+                              setSelectedInstructor("");
+                              setInstructorDropdownOpen(false);
+                              setInstructorSearch("");
+                            }}
+                            className="w-full rounded-lg px-3 py-2.5 text-left text-sm text-[#2c5246] hover:bg-[#f0f6f1]"
+                          >
+                            All instructors
+                          </button>
+
+                          {filteredInstructors.length > 0 ? (
+                            filteredInstructors.map((name) => (
+                              <button
+                                key={name}
+                                type="button"
+                                role="option"
+                                aria-selected={
+                                  selectedInstructor === name
+                                }
+                                onClick={() => {
+                                  setSelectedInstructor(name);
+                                  setInstructorDropdownOpen(false);
+                                  setInstructorSearch("");
+                                }}
+                                className={`w-full rounded-lg px-3 py-2.5 text-left text-sm hover:bg-[#f0f6f1] ${
+                                  selectedInstructor === name
+                                    ? "bg-[#e3f6df] font-bold text-[#1f6b37]"
+                                    : "text-[#2c5246]"
+                                }`}
+                              >
+                                {name}
+                              </button>
+                            ))
+                          ) : (
+                            <p className="px-3 py-4 text-center text-sm text-[#82968c]">
+                              No instructors found.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="course-level-filter"
+                    className="mb-2 block text-sm font-bold text-[#2c5246]"
+                  >
+                    Course level
+                  </label>
+
+                  <select
+                    id="course-level-filter"
+                    value={selectedLevel}
+                    onChange={(event) =>
+                      setSelectedLevel(event.target.value)
+                    }
+                    className="w-full rounded-lg border border-[#dbe6df] bg-white px-3 py-2.5 text-sm text-[#2c5246] outline-none focus:border-[#278447] focus:ring-2 focus:ring-[#278447]/20"
+                  >
+                    <option value="">All levels</option>
+
+                    {levelOptions.map((level) => (
+                      <option
+                        key={level}
+                        value={level >= 500 ? 500 : level}
+                      >
+                        {level >= 500
+                          ? "500+ level"
+                          : `${level} level`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="course-credits-filter"
+                    className="mb-2 block text-sm font-bold text-[#2c5246]"
+                  >
+                    Credits
+                  </label>
+
+                  <select
+                    id="course-credits-filter"
+                    value={selectedCredits}
+                    onChange={(event) =>
+                      setSelectedCredits(event.target.value)
+                    }
+                    className="w-full rounded-lg border border-[#dbe6df] bg-white px-3 py-2.5 text-sm text-[#2c5246] outline-none focus:border-[#278447] focus:ring-2 focus:ring-[#278447]/20"
+                  >
+                    <option value="">Any credits</option>
+
+                    {creditOptions.map((credit) => (
+                      <option key={credit} value={credit}>
+                        {credit} {credit === 1 ? "credit" : "credits"}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
@@ -346,6 +832,8 @@ export default function CoursesPage() {
                               setSubjectSearch("");
                               setOpenKey(null);
                               setQuery("");
+                              setSelectedInstructor("");
+                              setInstructorSearch("");
                             }}
                             className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition-colors hover:bg-[#f0f6f1] ${
                               selectedSubject === subject
@@ -431,8 +919,6 @@ export default function CoursesPage() {
         </div>
 
         <section aria-label="Search results" className="mt-6">
-          {!subjectsLoading && subjectsCachedAt && <CachedCourseNotice cachedAt={subjectsCachedAt} subjectList className="mb-4" />}
-
           {loading && <StatusMessage>Loading courses…</StatusMessage>}
 
           {!loading && error && (
@@ -442,18 +928,39 @@ export default function CoursesPage() {
             </StatusMessage>
           )}
 
-          {!loading && !error && cachedAt && <CachedCourseNotice cachedAt={cachedAt} className="mb-4" />}
-          {!loading && !error && !cachedAt && allCourses.some((course) => course.seatsOpen === null) && (
-            <p role="status" className="mb-4 rounded-xl border border-[#e5d8ae] bg-[#fff8e6] px-4 py-3 text-sm text-[#805500]">
-              Live seat availability is unavailable for some sections. Other course information is still available.
-            </p>
+          {!subjectsLoading && subjectsCachedAt && (
+            <CachedCourseNotice
+              cachedAt={subjectsCachedAt}
+              subjectList
+              className="mb-4"
+            />
           )}
+
+          {!loading && !error && cachedAt && (
+            <CachedCourseNotice
+              cachedAt={cachedAt}
+              className="mb-4"
+            />
+          )}
+
+          {!loading &&
+            !error &&
+            !cachedAt &&
+            allCourses.some((course) => course.seatsOpen === null) && (
+              <p
+                role="status"
+                className="mb-4 rounded-xl border border-[#e5d8ae] bg-[#fff8e6] px-4 py-3 text-sm text-[#805500]"
+              >
+                Live seat availability is unavailable for some sections.
+                Other course information is still available.
+              </p>
+            )}
 
           {!loading && !error && results.length === 0 && (
             <StatusMessage>
               {allCourses.length === 0
                 ? `No ${selectedSubject} classes are listed at ${selectedCampusName} for ${selectedSemester.label}.`
-                : `No courses match "${query.trim()}".`}
+                : "No courses match your search and filters."}
             </StatusMessage>
           )}
 
@@ -511,7 +1018,7 @@ function CourseRow({
   )}`;
 
   return (
-    <li className="overflow-hidden rounded-2xl border border-[#dbe6df] bg-white shadow-[0_6px_20px_rgba(24,63,46,0.06)]">
+    <li id={`course-${course.key}`} className="overflow-hidden rounded-2xl border border-[#dbe6df] bg-white shadow-[0_6px_20px_rgba(24,63,46,0.06)]">
       <button
         type="button"
         onClick={onToggle}
@@ -529,8 +1036,11 @@ function CourseRow({
           </p>
         </div>
 
-        <div className="flex w-full items-center gap-4 text-sm text-[#557166] sm:w-auto">
-          {eligibility && <EligibilityIndicator result={eligibility} />}
+        <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[#557166] sm:w-auto sm:flex-nowrap [&>span]:whitespace-nowrap">
+          {eligibility && (
+            <EligibilityIndicator result={eligibility} />
+          )}
+
           <span>{formatCredits(course.credits)}</span>
 
           <span>
@@ -542,8 +1052,8 @@ function CourseRow({
               course.seatsOpen === null
                 ? "bg-[#f2eee3] text-[#805500]"
                 : course.seatsOpen > 0
-                ? "bg-[#e3f6df] text-[#1f6b37]"
-                : "bg-[#f3e9e7] text-[#8a3b2e]"
+                  ? "bg-[#e3f6df] text-[#1f6b37]"
+                  : "bg-[#f3e9e7] text-[#8a3b2e]"
             }`}
           >
             {formatSeatsOpen(course.seatsOpen)}
@@ -566,14 +1076,22 @@ function CourseRow({
           id={panelId}
           className="border-t border-[#e4ece7] bg-[#fbfdfb] px-5 py-4 sm:px-6"
         >
-          {eligibility && eligibility.status !== "unchecked" && eligibility.messages.length > 0 && (
-            <div className="mb-4 rounded-xl border border-[#dbe6df] bg-white px-4 py-3">
-              <p className="text-sm font-bold text-[#102e25]">Your eligibility</p>
-              <EligibilityIndicator result={eligibility} />
-              <EligibilityExplanation result={eligibility} />
-            </div>
-          )}
-          <SectionTable sections={course.sections} campusCode={campusCode} />
+          {eligibility &&
+            eligibility.status !== "unchecked" &&
+            eligibility.messages.length > 0 && (
+              <div className="mb-4 rounded-xl border border-[#dbe6df] bg-white px-4 py-3">
+                <p className="text-sm font-bold text-[#102e25]">
+                  Your eligibility
+                </p>
+                <EligibilityIndicator result={eligibility} />
+                <EligibilityExplanation result={eligibility} />
+              </div>
+            )}
+
+          <SectionTable
+            sections={course.sections}
+            campusCode={campusCode}
+          />
 
           <Link
             href={detailsHref}
@@ -587,9 +1105,53 @@ function CourseRow({
   );
 }
 
-function SectionTable({ sections, campusCode }: { sections: Section[]; campusCode: string }) {
+function SectionTable({
+  sections,
+  campusCode,
+}: {
+  sections: Section[];
+  campusCode: string;
+}) {
+  const instructorNames = (section: Section) =>
+    section.instructors.map((person) =>
+      `${person.firstName} ${person.lastName}`.trim()
+    );
+  const seats = (section: Section) =>
+    `${section.seatsAvailable ?? "Unknown"}${
+      section.maximumEnrollment !== null ? ` / ${section.maximumEnrollment}` : ""
+    }`;
+
   return (
-    <div className="overflow-x-auto">
+    <>
+    {/* Phones: one card per section instead of a table that scrolls sideways. */}
+    <ul aria-label="Sections" className="space-y-2 sm:hidden">
+      {sections.map((section) => (
+        <li
+          key={section.crn || section.section}
+          className="rounded-xl border border-[#e4ece7] bg-white px-4 py-3 text-sm text-[#21443a]"
+        >
+          <p className="font-bold text-[#102e25]">
+            Section {section.section}
+            <span className="ml-2 font-mono text-xs font-normal text-[#557166]">CRN {section.crn}</span>
+          </p>
+          <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+            <dt className="text-xs font-semibold uppercase tracking-wide text-[#6b8479]">Instructor</dt>
+            <dd className="min-w-0 break-words">
+              {section.instructors.length > 0 ? (
+                <InstructorRatings names={instructorNames(section)} campusCode={campusCode} />
+              ) : (
+                "TBA"
+              )}
+            </dd>
+            <dt className="text-xs font-semibold uppercase tracking-wide text-[#6b8479]">When</dt>
+            <dd className="min-w-0 break-words">{formatMeetings(section)}</dd>
+            <dt className="text-xs font-semibold uppercase tracking-wide text-[#6b8479]">Seats</dt>
+            <dd>{seats(section)}</dd>
+          </dl>
+        </li>
+      ))}
+    </ul>
+    <div className="hidden overflow-x-auto sm:block">
       <table className="w-full min-w-[560px] text-left text-sm">
         <thead className="text-xs uppercase tracking-wide text-[#6b8479]">
           <tr>
@@ -607,21 +1169,23 @@ function SectionTable({ sections, campusCode }: { sections: Section[]; campusCod
               <td className="py-2 pr-4 font-mono">{section.crn}</td>
               <td className="py-2 pr-4">{section.section}</td>
               <td className="py-2 pr-4">
-                {section.instructors.length > 0
-                  ? <InstructorRatings names={section.instructors.map((person) => `${person.firstName} ${person.lastName}`.trim())} campusCode={campusCode} />
-                  : "TBA"}
+                {section.instructors.length > 0 ? (
+                  <InstructorRatings
+                    names={instructorNames(section)}
+                    campusCode={campusCode}
+                  />
+                ) : (
+                  "TBA"
+                )}
               </td>
               <td className="py-2 pr-4">{formatMeetings(section)}</td>
-              <td className="py-2">
-                {section.seatsAvailable ?? "Unknown"}
-                {section.maximumEnrollment !== null &&
-                  ` / ${section.maximumEnrollment}`}
-              </td>
+              <td className="py-2">{seats(section)}</td>
             </tr>
           ))}
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 
@@ -657,10 +1221,128 @@ function formatMeetings(section: Section): string {
     .map((meeting) =>
       [
         meeting.days,
-        meeting.startTime && `${meeting.startTime}-${meeting.endTime}`,
+        meeting.startTime &&
+          `${meeting.startTime}-${meeting.endTime}`,
       ]
         .filter(Boolean)
         .join(" ")
     )
     .join("; ");
+}
+
+function getCourseLevel(courseNumber: string): number | null {
+  const number = Number.parseInt(courseNumber, 10);
+
+  if (!Number.isFinite(number) || number <= 0) return null;
+
+  return Math.floor(number / 100) * 100;
+}
+
+function getNumericCredits(credits: unknown): number | null {
+  const value = Number.parseFloat(String(credits));
+
+  return Number.isFinite(value) ? value : null;
+}
+
+function parseMeetingTime(
+  value: string | null | undefined
+): number | null {
+  if (!value) return null;
+
+  const normalized = value.trim().toUpperCase().replace(/\./g, "");
+  const match = normalized.match(
+    /^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/
+  );
+
+  if (!match) return null;
+
+  let hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  const meridiem = match[3];
+
+  if (
+    minutes > 59 ||
+    hours > 24 ||
+    (meridiem && hours > 12)
+  ) {
+    return null;
+  }
+
+  if (meridiem === "AM" && hours === 12) hours = 0;
+  if (meridiem === "PM" && hours !== 12) hours += 12;
+  if (hours === 24 && minutes !== 0) return null;
+
+  return hours * 60 + minutes;
+}
+
+function sectionMatchesMeetingFilters(
+  section: Section,
+  selectedDays: string[],
+  meetingStartTime: string,
+  meetingEndTime: string
+): boolean {
+  const hasTimeFilter = Boolean(meetingStartTime || meetingEndTime);
+  const hasMeetingFilter = selectedDays.length > 0 || hasTimeFilter;
+
+  if (!hasMeetingFilter) return true;
+
+  const requestedStart = meetingStartTime
+    ? parseMeetingTime(meetingStartTime)
+    : 0;
+  const requestedEnd = meetingEndTime
+    ? parseMeetingTime(meetingEndTime)
+    : 1439;
+
+  if (
+    requestedStart === null ||
+    requestedEnd === null ||
+    requestedStart > requestedEnd
+  ) {
+    return false;
+  }
+
+  const meetings = section.meetings;
+
+  const meetingMatchesTime = (meeting: Section["meetings"][number]) => {
+    if (!hasTimeFilter) return true;
+
+    const start = parseMeetingTime(meeting.startTime);
+    const end = parseMeetingTime(meeting.endTime);
+
+    return (
+      start !== null &&
+      end !== null &&
+      start <= requestedEnd &&
+      end >= requestedStart
+    );
+  };
+
+  if (selectedDays.length === 0) {
+    return meetings.some(meetingMatchesTime);
+  }
+
+  return selectedDays.every((day) =>
+    meetings.some(
+      (meeting) =>
+        meetingHasDay(meeting.days, day) &&
+        meetingMatchesTime(meeting)
+    )
+  );
+}
+
+function meetingHasDay(
+  meetingDays: string | null | undefined,
+  requestedDay: string
+): boolean {
+  if (!meetingDays) return false;
+
+  const normalized = meetingDays
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "");
+
+  const expanded = normalized
+    .replace(/TH/g, "R")
+    .replace(/TU/g, "T");
+
+  return expanded.includes(requestedDay);
 }
