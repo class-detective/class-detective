@@ -1,5 +1,7 @@
 "use client";
 
+import { subscribeAccountRefresh, notifyFriendCount, FRIENDS_CHANGED, SOCIAL_REFRESH_MS } from "@/lib/accountRefresh";
+
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { FriendServiceError, type FriendAccountSnapshot, type FriendSnapshot, type Student } from "../friendData";
@@ -47,24 +49,30 @@ export default function FriendRequestsContent() {
   const [dialogError, setDialogError] = useState("");
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const operation = useRef(false);
+  const mutationVersion = useRef(0);
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     let active = true;
+    let loadingSnapshot = false;
 
     async function loadRequests() {
+      if (operation.current || loadingSnapshot || dialog.current?.open) return;
+      loadingSnapshot = true;
+      const version = mutationVersion.current;
       try {
         const result = await service.getSnapshot();
-        if (active) setSnapshot(result);
+        if (active && version === mutationVersion.current) { setSnapshot(result); notifyFriendCount(result.incoming.length); setLoadError(""); }
       } catch {
-        if (active) setLoadError("Could not load your friend requests. Please try again.");
+        if (active && version === mutationVersion.current) setLoadError("Could not load your friend requests. Please try again.");
       } finally {
+        loadingSnapshot = false;
         if (active) setLoading(false);
       }
     }
 
-    void loadRequests();
-    return () => { active = false; };
+    const unsubscribe = subscribeAccountRefresh(loadRequests, { events: [FRIENDS_CHANGED], interval: SOCIAL_REFRESH_MS });
+    return () => { active = false; unsubscribe(); };
   }, [service, loadVersion]);
 
   const incoming = snapshot?.incoming ?? [];
@@ -73,6 +81,7 @@ export default function FriendRequestsContent() {
   async function act(student: Student, action: RequestAction, inDialog = false) {
     if (operation.current) return false;
     operation.current = true;
+    mutationVersion.current += 1;
     setPending({ action, userId: student.id });
     setMessage("");
     setActionError("");
@@ -81,6 +90,7 @@ export default function FriendRequestsContent() {
     try {
       const updated: FriendSnapshot = await getAction(service, action, student.id);
       setSnapshot((current) => current ? { ...current, ...updated } : current);
+      notifyFriendCount(updated.incoming.length);
       if (action === "accept") setMessage(`You and ${student.name} are now friends.`);
       else if (action === "decline") setMessage(`Friend request from ${student.name} declined.`);
       else setMessage(`Friend request to ${student.name} canceled.`);

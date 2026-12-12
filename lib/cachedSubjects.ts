@@ -1,32 +1,24 @@
 import { assertCourseDataOnline } from "./courseDataOffline";
-import { loadWithFallback } from "./courseSnapshot";
+import { loadWithFallback, type SnapshotResult } from "./courseSnapshot";
 import { courseSnapshotStore } from "./courseSnapshotStore";
 import { subjectSnapshotKey } from "./courseQuery";
+import { discoverSubjects } from "./subjectDiscovery";
 
 const store = courseSnapshotStore((value): value is string[] => Array.isArray(value) && value.every((subject) => typeof subject === "string"));
+const pending = new Map<string, Promise<SnapshotResult<string[]>>>();
 
 export async function getCachedSubjects(termCode: string, campusCode: string) {
-  return loadWithFallback(subjectSnapshotKey(termCode, campusCode), async () => {
+  const key = subjectSnapshotKey(termCode, campusCode);
+  const existing = pending.get(key);
+  if (existing) return existing;
+  const request = loadWithFallback(key, async () => {
     assertCourseDataOnline(termCode);
-    const params = new URLSearchParams({ termCode });
-    const response = await fetch(`https://www.sis.hawaii.edu:9350/crseavail/api/crosslist?${params}`, {
-      headers: {
-        Accept: "*/*",
-        Referer: `https://www.sis.hawaii.edu:9350/crseavail/${termCode}/${campusCode}`,
-        "X-Recaptcha-Token": "undefined",
-      },
-      cache: "no-store",
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!response.ok) throw new Error(`UH API request failed: ${response.status}`);
-    const data: unknown = await response.json();
-    if (!Array.isArray(data) || !data.every((course) => course && typeof course === "object" && !Array.isArray(course))) {
-      throw new Error("Unexpected subject list format");
-    }
-    const subjects = [...new Set(data.filter((course) => course.ssbsectCampCode === campusCode).map((course) => course.ssbsectSubjCode).filter((subject): subject is string => typeof subject === "string" && Boolean(subject)))].sort();
-    if (data.length > 0 && !data.some((course) => typeof course.ssbsectCampCode === "string" && typeof course.ssbsectSubjCode === "string")) {
-      throw new Error("UH returned no recognizable subject records");
-    }
-    return { data: subjects, complete: true };
-  }, store);
+    return discoverSubjects(termCode, campusCode);
+  }, store, { preferCompleteCache: true }).catch(async (error) => {
+    const legacy = await store.read(`subjects:v1:${termCode}:${campusCode}`).catch(() => null);
+    if (!legacy) throw error;
+    return { data: legacy.data, cachedAt: legacy.fetchedAt.toISOString(), complete: false, persisted: true };
+  });
+  pending.set(key, request);
+  try { return await request; } finally { pending.delete(key); }
 }

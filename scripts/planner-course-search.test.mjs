@@ -23,6 +23,8 @@ const search = (subject, query, exact = false) => matchingPlannerSections(course
 
 test("planner searches selected departments by normalized course number and partial number", () => {
   assert.deepEqual(search("ICS", "3140"), ["1", "2", "3"]);
+  assert.deepEqual(search("ICS", "3142"), ["1", "2", "3"]);
+  assert.deepEqual(search("ICS", "314L2"), ["3"]);
   assert.deepEqual(search("ICS", "31"), ["1", "2", "3", "4"]);
   assert.deepEqual(search("MATH", "314"), ["5"]);
   assert.deepEqual(search("ICS", ""), ["1", "2", "3", "4", "6"]);

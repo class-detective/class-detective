@@ -244,3 +244,13 @@ test("provisional shared courses preserve their reference term for course detail
   assert.deepEqual(result.courses[0].meetings, []);
   assert.equal(adaptPlannerSemester(spring, new Set(["202730"])).courses[0].referenceTermCode, undefined);
 });
+
+test("fresh friend plan reads accept a navigation cancellation signal", async () => {
+  const controller = new AbortController();
+  const service = createFriendPlanService(apiSnapshot, async (_url, options) => {
+    assert.equal(options.signal, controller.signal);
+    assert.equal(options.cache, "no-store");
+    return jsonResponse(apiSnapshot);
+  });
+  assert.deepEqual(await service.getSnapshot(apiFriendId, controller.signal), apiSnapshot);
+});

@@ -1,5 +1,7 @@
 "use client";
 
+import { subscribeAccountRefresh, TRANSCRIPT_CHANGED } from "@/lib/accountRefresh";
+
 import { useEffect, useState } from "react";
 import type { EligibilityHistory } from "@/lib/eligibilityService";
 
@@ -11,8 +13,11 @@ export default function useEligibilityHistory(): EligibilityHistoryState {
   const [state, setState] = useState<EligibilityHistoryState>({ status: "loading" });
 
   useEffect(() => {
-    const controller = new AbortController();
+    let current: AbortController | undefined;
     async function load() {
+      if (current && !current.signal.aborted) return;
+      const controller = new AbortController();
+      current = controller;
       try {
         const response = await fetch("/api/eligibility/history", { cache: "no-store", signal: controller.signal });
         if (controller.signal.aborted) return;
@@ -25,10 +30,12 @@ export default function useEligibilityHistory(): EligibilityHistoryState {
         if (!controller.signal.aborted) setState({ status: "signed_in", history });
       } catch {
         if (!controller.signal.aborted) setState({ status: "error" });
+      } finally {
+        if (current === controller) current = undefined;
       }
     }
-    void load();
-    return () => controller.abort();
+    const unsubscribe = subscribeAccountRefresh(load, { events: [TRANSCRIPT_CHANGED] });
+    return () => { unsubscribe(); current?.abort(); };
   }, []);
 
   return state;

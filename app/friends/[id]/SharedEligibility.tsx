@@ -1,5 +1,7 @@
 "use client";
 
+import { subscribeAccountRefresh, FRIENDS_CHANGED, SHARING_CHANGED, TRANSCRIPT_CHANGED, SOCIAL_REFRESH_MS, notifyAccountChange } from "@/lib/accountRefresh";
+
 import CachedCourseNotice from "@/components/CachedCourseNotice";
 import Link from "next/link";
 import DepartmentPicker from "@/app/planner/DepartmentPicker";
@@ -27,13 +29,15 @@ async function readError(response: Response, fallback: string) {
 }
 
 /** "Classes you can take together": opt-in eligibility sharing with one friend (#65). */
-export default function SharedEligibility({ friendId, friendName, onBusyChange }: { friendId: string; friendName: string; onBusyChange?: (busy: boolean) => void }) {
+export default function SharedEligibility({ friendId, friendName, refreshVersion = 0, onBusyChange }: { friendId: string; friendName: string; refreshVersion?: number; onBusyChange?: (busy: boolean) => void }) {
   const firstName = friendName.split(" ")[0];
   const url = `/api/friends/${encodeURIComponent(friendId)}/eligibility`;
   const [sharing, setSharing] = useState<Sharing | null>(null);
   const [loadError, setLoadError] = useState("");
   const [updating, setUpdating] = useState(false);
   const busy = useRef(false);
+  const permissionRequest = useRef<AbortController | null>(null);
+  const searchRequest = useRef<AbortController | null>(null);
   const [terms, setTerms] = useState<string[]>([]);
   const [term, setTerm] = useState("");
   const [subject, setSubject] = useState("ICS");
@@ -42,29 +46,57 @@ export default function SharedEligibility({ friendId, friendName, onBusyChange }
   const bothSharing = sharing?.sharing === true && sharing.friendSharing;
   const currentSubjects = subjectList?.term === term ? subjectList : null;
   const subjectsLoading = !currentSubjects;
-  const subjectAvailable = currentSubjects?.failed ? /^[A-Z]{2,5}$/.test(subject) : currentSubjects?.codes.includes(subject) === true;
+  const subjectAvailable = Boolean(currentSubjects) && /^[A-Z]{2,5}$/.test(subject);
   const [searching, setSearching] = useState(false);
   const [result, setResult] = useState<{ term: string; subject: string; data: Result } | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const controller = new AbortController();
-    (async () => {
+    let initial = true;
+    async function loadSharing() {
+      if ((busy.current && !searchRequest.current?.signal.aborted) || permissionRequest.current) return;
+      const controller = new AbortController();
+      permissionRequest.current = controller;
       try {
         const response = await fetch(url, { cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error(await readError(response, "Unable to load eligibility sharing."));
-        if (!controller.signal.aborted) setSharing((await response.json()) as Sharing);
+        const next = (await response.json()) as Sharing;
+        if (controller.signal.aborted) return;
+        setSharing(next);
+        setLoadError("");
+        if (initial || !next.sharing || !next.friendSharing) setResult(null);
+        initial = false;
       } catch (cause) {
-        if (!controller.signal.aborted) setLoadError(cause instanceof Error ? cause.message : "Unable to load eligibility sharing.");
+        if (!controller.signal.aborted) {
+          setSharing(null);
+          setResult(null);
+          setLoadError(cause instanceof Error ? cause.message : "Unable to load eligibility sharing.");
+        }
+      } finally {
+        if (permissionRequest.current === controller) permissionRequest.current = null;
       }
-    })();
+    }
+    const invalidateResults = () => { searchRequest.current?.abort(); setResult(null); };
+    const unsubscribe = subscribeAccountRefresh(loadSharing, { events: [FRIENDS_CHANGED, SHARING_CHANGED], interval: SOCIAL_REFRESH_MS });
+    window.addEventListener(TRANSCRIPT_CHANGED, invalidateResults);
+    return () => {
+      unsubscribe();
+      permissionRequest.current?.abort();
+      permissionRequest.current = null;
+      searchRequest.current?.abort();
+      window.removeEventListener(TRANSCRIPT_CHANGED, invalidateResults);
+    };
+  }, [url, refreshVersion]);
+
+  useEffect(() => {
+    let active = true;
     void fetchPublishedTerms().then((info) => {
-      if (controller.signal.aborted) return;
+      if (!active) return;
       setTerms([...info.terms].sort().reverse());
       setTerm((current) => current || latestReferenceTerm(info));
     });
-    return () => controller.abort();
-  }, [url]);
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (!bothSharing || !term) return;
@@ -78,7 +110,7 @@ export default function SharedEligibility({ friendId, friendName, onBusyChange }
         const codes = [...new Set((data as string[]).filter((code) => /^[A-Z]{2,5}$/.test(code)))].sort();
         if (controller.signal.aborted) return;
         setSubjectList({ term, codes, failed: false, cachedAt: cachedAtFromHeaders(response.headers) });
-        setSubject((current) => codes.includes(current) ? current : codes.includes("ICS") ? "ICS" : codes[0] ?? "");
+        setSubject((current) => /^[A-Z]{2,5}$/.test(current) ? current : codes.includes("ICS") ? "ICS" : codes[0] ?? "");
       } catch {
         if (!controller.signal.aborted) setSubjectList({ term, codes: [], failed: true, cachedAt: null });
       }
@@ -89,6 +121,8 @@ export default function SharedEligibility({ friendId, friendName, onBusyChange }
 
   async function toggleSharing() {
     if (!sharing || busy.current) return;
+    permissionRequest.current?.abort();
+    permissionRequest.current = null;
     busy.current = true;
     onBusyChange?.(true);
     setUpdating(true);
@@ -98,6 +132,7 @@ export default function SharedEligibility({ friendId, friendName, onBusyChange }
       if (!response.ok) throw new Error(await readError(response, "Unable to update eligibility sharing."));
       setSharing((await response.json()) as Sharing);
       setResult(null);
+      notifyAccountChange(SHARING_CHANGED);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to update eligibility sharing.");
     } finally {
@@ -114,22 +149,28 @@ export default function SharedEligibility({ friendId, friendName, onBusyChange }
       setError("Enter a department code such as ICS or MATH.");
       return;
     }
+    permissionRequest.current?.abort();
+    permissionRequest.current = null;
     busy.current = true;
     onBusyChange?.(true);
+    const controller = new AbortController();
+    searchRequest.current = controller;
     setSearching(true);
     setResult(null);
     setError("");
     try {
-      const response = await fetch(`${url}?termCode=${term}&subjectCode=${subjectCode}`, { cache: "no-store" });
+      const response = await fetch(`${url}?termCode=${term}&subjectCode=${subjectCode}`, { cache: "no-store", signal: controller.signal });
       if (!response.ok) throw new Error(await readError(response, "Unable to find classes. Please try again."));
       const data = (await response.json()) as Result;
+      if (controller.signal.aborted) return;
       setSharing({ sharing: data.sharing, friendSharing: data.friendSharing });
       setResult({ term, subject: subjectCode, data });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to find classes. Please try again.");
+      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Unable to find classes. Please try again.");
     } finally {
       busy.current = false;
       onBusyChange?.(false);
+      searchRequest.current = null;
       setSearching(false);
     }
   }
@@ -182,7 +223,7 @@ export default function SharedEligibility({ friendId, friendName, onBusyChange }
                 <p className="mt-1 text-xs text-[#516f62]">Department list unavailable. Enter a code or <button type="button" disabled={searching || updating} onClick={() => { setSubjectList(null); setResult(null); setError(""); setSubjectAttempt((value) => value + 1); }} className="font-semibold underline">retry</button>.</p>
               </>
             ) : (
-              <DepartmentPicker key={term} value={subjectAvailable ? subject : ""} options={currentSubjects?.codes ?? []} disabled={searching || updating || subjectsLoading || !currentSubjects?.codes.length} onChange={(code) => { setSubject(code); setResult(null); setError(""); }} fieldClass={field} />
+              <DepartmentPicker key={term} value={subjectAvailable ? subject : ""} options={[...new Set([...(currentSubjects?.codes ?? []), ...(subjectAvailable ? [subject] : [])])].sort()} disabled={searching || updating || subjectsLoading} onChange={(code) => { setSubject(code); setResult(null); setError(""); }} fieldClass={field} />
             )}
           </div>
           <button type="submit" disabled={searching || updating || !term || !subjectAvailable} className={`${primary} sm:mt-6`}>{searching ? "Finding classes…" : "Find classes"}</button>

@@ -1,5 +1,7 @@
 "use client";
 
+import { subscribeAccountRefresh, TRANSCRIPT_CHANGED } from "@/lib/accountRefresh";
+
 import AcademicStatusBadge from "@/components/AcademicStatusBadge";
 import { academicStatuses } from "@/lib/academicGrades";
 import Link from "next/link";
@@ -30,9 +32,12 @@ export default function AcademicHistoryContent() {
   const [filter, setFilter] = useState<HistoryFilter>("all");
 
   useEffect(() => {
-    const controller = new AbortController();
+    let current: AbortController | undefined;
 
     async function loadHistory() {
+      if (current && !current.signal.aborted) return;
+      const controller = new AbortController();
+      current = controller;
       try {
         const response = await fetch("/api/transcript", { cache: "no-store", signal: controller.signal });
         if (controller.signal.aborted) return;
@@ -53,11 +58,13 @@ export default function AcademicHistoryContent() {
         setState({ status: "ready", history: { courses, sourceType: saved.sourceType, savedAt: saved.savedAt } });
       } catch {
         if (!controller.signal.aborted) setState({ status: "error" });
+      } finally {
+        if (current === controller) current = undefined;
       }
     }
 
-    void loadHistory();
-    return () => controller.abort();
+    const unsubscribe = subscribeAccountRefresh(loadHistory, { events: [TRANSCRIPT_CHANGED] });
+    return () => { unsubscribe(); current?.abort(); };
   }, [attempt, router]);
 
   const history = state.status === "ready" ? state.history : null;

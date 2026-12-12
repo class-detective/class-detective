@@ -18,6 +18,7 @@ export default function DepartmentPicker({ value, options, disabled, onChange, f
   const visible = open && !disabled;
   const normalized = query.trim().toUpperCase();
   const filtered = options.filter((code) => code.toUpperCase().includes(normalized));
+  const canSearchCode = /^[A-Z]{2,5}$/.test(normalized) && !options.includes(normalized) && filtered.length === 0;
 
   useEffect(() => {
     if (!visible) return;
@@ -73,6 +74,7 @@ export default function DepartmentPicker({ value, options, disabled, onChange, f
                 if (event.key === "Enter") {
                   event.preventDefault();
                   if (normalized && filtered.length === 1) select(filtered[0]);
+                  else if (canSearchCode) select(normalized);
                 } else if (event.key === "ArrowDown") {
                   event.preventDefault();
                   firstOption();
@@ -89,7 +91,7 @@ export default function DepartmentPicker({ value, options, disabled, onChange, f
                   else search.current?.focus();
                 }
               }} className="w-full rounded-lg px-3 py-2.5 text-left text-sm text-[#516f62] hover:bg-[#f0f6f1] focus-visible:outline-2 focus-visible:outline-[#278447]">Select a department</button>}
-            {filtered.length === 0 ? <p role="status" className="px-3 py-4 text-center text-sm text-[#516f62]">No departments found.</p> : filtered.map((code) => (
+            {canSearchCode ? <button type="button" data-department-option onClick={() => select(normalized)} className="w-full rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-[#236a3c] hover:bg-[#f0f6f1] focus-visible:outline-2 focus-visible:outline-[#278447]">Search for {normalized}</button> : filtered.length === 0 ? <p role="status" className="px-3 py-4 text-center text-sm text-[#516f62]">No departments found.</p> : filtered.map((code) => (
               <button key={code} type="button" data-department-option aria-pressed={value === code} onClick={() => select(code)}
                 onKeyDown={(event) => {
                   if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;

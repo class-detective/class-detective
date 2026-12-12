@@ -149,3 +149,18 @@ test("academic history links valid catalog codes without assuming a historical o
   assert.equal(academicCourseHref(course({ courseNumber: "not-a-course" })), null);
   assert.equal(academicCourseHref(course({ subject: "%ZZ" })), null);
 });
+
+test("transcript identities preserve legitimate four-digit course numbers", () => {
+  const courses = [
+    course({ subject: "MATH", courseNumber: "1000", level: "Transfer" }),
+    course({ subject: "MATH", courseNumber: "1001", level: "Transfer" }),
+    course({ subject: "MATH", courseNumber: "1002", level: "Transfer" }),
+    course({ subject: "MATH", courseNumber: "1001", term: "Spring 2027", level: "Transfer" }),
+    course({ subject: "MATH", courseNumber: "1003" }),
+  ];
+  assert.equal(academicCourseKey(courses[0]), "MATH 1000");
+  assert.equal(academicCourseKey(courses[1]), "MATH 1001");
+  assert.equal(summarizeCourses(courses).completed, 4);
+  assert.equal(readAcademicSummary({ transcript: { transcript: { courses } } }).completedCourses.length, 4);
+  assert.equal(academicCourseHref(courses[4]), null);
+});

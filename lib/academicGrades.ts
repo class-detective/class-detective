@@ -1,4 +1,3 @@
-import { normalizeCourseNumber } from "./courseInfo";
 import type { TranscriptCourse } from "../scripts/transcript-converter.mjs";
 
 export const academicStatuses = {
@@ -14,7 +13,7 @@ export const academicStatuses = {
 
 export type AcademicStatus = keyof typeof academicStatuses;
 type GradeRecord = Pick<TranscriptCourse, "grade" | "status">;
-type CourseIdentity = Pick<TranscriptCourse, "subject" | "courseNumber">;
+type CourseIdentity = Pick<TranscriptCourse, "subject" | "courseNumber" | "level">;
 
 export function academicStatus(course: GradeRecord): AcademicStatus {
   const grade = course.grade?.trim().toUpperCase() ?? "";
@@ -29,7 +28,9 @@ export function academicStatus(course: GradeRecord): AcademicStatus {
 }
 
 export function academicCourseKey(course: CourseIdentity): string {
-  return `${course.subject.trim().toUpperCase()} ${normalizeCourseNumber(course.courseNumber)}`;
+  const number = course.courseNumber.trim().toUpperCase();
+  const code = course.level.trim().toLowerCase() !== "transfer" && /^\d{3}[A-Z]?0$/.test(number) ? number.slice(0, -1) : number;
+  return `${course.subject.trim().toUpperCase()} ${code}`;
 }
 
 export function academicTermOrder(term: string): number {
