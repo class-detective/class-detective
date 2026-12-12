@@ -24,8 +24,18 @@ function CourseLink({ subject, courseNumber, navigation, children }: { subject: 
 }
 
 export default function CourseRequirements({ course, history, navigation }: { course: Course; history?: EligibilityHistory; navigation: CourseNavigation }) {
+  const disclaimer = (
+    <p className="text-xs leading-relaxed text-[#557166]">
+      Eligibility is an estimate based on available course information and academic history, not official enrollment approval. Always verify official enrollment requirements before registering.
+    </p>
+  );
   if (!course.description.trim()) {
-    return <p className="text-sm text-[#557166]">Course requirements are unavailable.</p>;
+    return (
+      <div className="space-y-3">
+        <p className="text-sm text-[#557166]">Course requirements are unavailable.</p>
+        {disclaimer}
+      </div>
+    );
   }
 
   const requirement = parsePrerequisites(course);
@@ -42,6 +52,7 @@ export default function CourseRequirements({ course, history, navigation }: { co
         <p className="mt-2 whitespace-pre-line break-words">{course.description}</p>
       </details>
       <p className="text-xs text-[#557166]">Automatically interpreted from the catalog. Check the original wording for additional restrictions.</p>
+      {disclaimer}
     </div>
   );
 }
@@ -193,7 +204,7 @@ function RequirementNode({ requirement, history, navigation }: RequirementNodePr
         </div>
       );
     case "CONSENT":
-      return <p>Instructor or department consent</p>;
+      return <p>{requirement.description ?? "Instructor or department consent"}</p>;
     case "STANDING":
       return <p className="capitalize">{requirement.level.toLowerCase()} standing</p>;
     case "REVIEW":

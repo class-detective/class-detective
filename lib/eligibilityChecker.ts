@@ -191,18 +191,18 @@ function combineAnd(results: EligibilityResult[]): EligibilityResult {
     };
   }
 
-  if (results.some((result) => result.status === "pending")) {
+  if (results.some((result) => result.status === "need_approval")) {
     return {
-      status: "pending",
+      status: "need_approval",
       reasons: uniqueReasons(
         unresolvedResults.flatMap((result) => result.reasons)
       ),
     };
   }
 
-  if (results.some((result) => result.status === "need_approval")) {
+  if (results.some((result) => result.status === "pending")) {
     return {
-      status: "need_approval",
+      status: "pending",
       reasons: uniqueReasons(
         unresolvedResults.flatMap((result) => result.reasons)
       ),
@@ -250,12 +250,16 @@ function combineOr(results: EligibilityResult[]): EligibilityResult {
     };
   }
 
-  if (results.some((result) => result.status === "need_approval")) {
+  const approvalAlternatives = results.filter(
+    (result) => result.status === "need_approval"
+  );
+  if (approvalAlternatives.length > 0) {
     return {
       status: "need_approval",
-      reasons: [
-        "The other prerequisite alternatives have not been satisfied. Instructor or department consent can be used instead.",
-      ],
+      reasons: uniqueReasons([
+        "No prerequisite alternative has been fully satisfied. An approval alternative may be available; verify its remaining requirements.",
+        ...approvalAlternatives.flatMap((result) => result.reasons),
+      ]),
     };
   }
 
@@ -334,7 +338,9 @@ function evaluatePrerequisite(
     case "CONSENT":
       return {
         status: "need_approval",
-        reasons: ["Instructor or department consent is required"],
+        reasons: [prerequisite.description
+          ? `Approval must be verified: ${prerequisite.description}`
+          : "Instructor or department consent is required"],
       };
 
     case "NO_REQUIREMENT":

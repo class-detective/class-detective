@@ -56,3 +56,14 @@ test("results are sorted by course number", () => {
   const courses = [course("311", "Algorithms."), course("111", "Intro."), course("211", "Data structures.")];
   assert.deepEqual(findSharedEligibleCourses(courses, [], []).map(({ courseNumber }) => courseNumber), ["111", "211", "311"]);
 });
+
+test("mandatory restrictions exclude courses even when both friends meet the course prerequisites", () => {
+  const offerings = [course("311", "Pre: ICS 211. Computer Science majors only."), course("312", "Pre: ICS 211. Departmental approval required."), course("313", "Pre: ICS 211 or consent.")];
+  assert.deepEqual(keys(findSharedEligibleCourses(offerings, [passed("211")], [passed("211")])), ["313:eligible"]);
+  assert.deepEqual(keys(findSharedEligibleCourses(offerings, [inProgress("211")], [passed("211")])), ["313:after_current"]);
+});
+
+test("shared eligibility respects exceptions and later courses without penalizing optional approval", () => {
+  const offerings = [course("311", "Pre: ICS 211. Open to all majors except ICS majors."), course("312", "Pre: ICS 211; ICS majors only; ICS 241."), course("313", "Pre: ICS 211. No instructor consent required.")];
+  assert.deepEqual(keys(findSharedEligibleCourses(offerings, [passed("211")], [passed("211")])), ["313:eligible"]);
+});

@@ -119,3 +119,61 @@ test('prerequisite links preserve semester and campus across departments', async
   await requirements.getByRole('link', { name: 'ICS 211', exact: true }).click();
   await expect(page).toHaveURL(/\/courses\/ICS-211\?termCode=202710&campusCode=HIL&semester=Fall\+2026$/);
 });
+
+test('course details retain mandatory major restrictions after a satisfied prerequisite', async ({ page }) => {
+  const description = 'Software development. Pre: ICS 211. Restricted to Computer Science majors.';
+  await mockCourse(page, description, {
+    source: 'account', courses: [{ subject: 'ICS', courseNumber: '211', grade: 'B', status: 'completed' }],
+  });
+  await page.goto('/courses/ICS-314');
+  const requirements = page.getByRole('heading', { name: 'Prerequisites', exact: true }).locator('..');
+  await expect(requirements.getByTitle('Eligibility: Review required', { exact: true })).toBeVisible();
+  await expect(requirements.getByText('Restricted to Computer Science majors', { exact: true })).toBeVisible();
+  await expect(requirements.getByRole('link', { name: 'ICS 211', exact: true }).locator('..').getByText('Completed', { exact: true })).toBeVisible();
+});
+
+test('mandatory departmental approval blocks projected eligibility', async ({ page }) => {
+  await mockCourse(page, 'Software development. Pre: ICS 211. Departmental approval required.', {
+    source: 'account', courses: [{ subject: 'ICS', courseNumber: '211', grade: null, status: 'in_progress' }],
+  });
+  await page.goto('/courses/ICS-314');
+  const requirements = page.getByRole('heading', { name: 'Prerequisites', exact: true }).locator('..');
+  await expect(requirements.getByTitle('Eligibility: Approval required', { exact: true })).toBeVisible();
+  await expect(requirements.getByText('Departmental approval required', { exact: true })).toBeVisible();
+  await expect(requirements.getByRole('link', { name: 'ICS 211', exact: true }).locator('..').getByText('In progress', { exact: true })).toBeVisible();
+});
+
+test('a restriction between courses does not hide a later missing prerequisite', async ({ page }) => {
+  await mockCourse(page, 'Pre: ICS 211; ICS majors only; ICS 241.', {
+    source: 'account', courses: [{ subject: 'ICS', courseNumber: '211', grade: 'B', status: 'completed' }],
+  });
+  await page.goto('/courses/ICS-314');
+  const requirements = page.getByRole('heading', { name: 'Prerequisites', exact: true }).locator('..');
+  await expect(requirements.getByTitle('Eligibility: Ineligible', { exact: true })).toBeVisible();
+  await expect(requirements.getByRole('link', { name: 'ICS 241', exact: true }).locator('..').getByText('Not taken', { exact: true })).toBeVisible();
+  await expect(requirements.getByText('ICS majors only', { exact: true })).toBeVisible();
+});
+
+test('explicitly optional consent does not make a satisfied prerequisite require approval', async ({ page }) => {
+  await mockCourse(page, 'Pre: ICS 211. Instructor consent recommended, but not required.', {
+    source: 'account', courses: [{ subject: 'ICS', courseNumber: '211', grade: 'B', status: 'completed' }],
+  });
+  await page.goto('/courses/ICS-314');
+  const requirements = page.getByRole('heading', { name: 'Prerequisites', exact: true }).locator('..');
+  await expect(requirements.getByTitle('Eligibility: Eligible', { exact: true })).toBeVisible();
+  await expect(requirements.getByRole('link', { name: 'ICS 211', exact: true })).toBeVisible();
+  await expect(requirements.getByText('Approval needed', { exact: true })).toHaveCount(0);
+});
+
+
+test('conditional consent exemption requires review and course details explain eligibility limits', async ({ page }) => {
+  await mockCourse(page, 'Pre: ICS 211; no instructor consent required. But only for majors.', {
+    source: 'account', courses: [{ subject: 'ICS', courseNumber: '211', grade: 'B', status: 'completed' }],
+  });
+  await page.goto('/courses/ICS-314');
+  const requirements = page.getByRole('heading', { name: 'Prerequisites', exact: true }).locator('..');
+  await expect(requirements.getByTitle('Eligibility: Review required', { exact: true })).toBeVisible();
+  await expect(requirements.getByRole('link', { name: 'ICS 211', exact: true }).locator('..').getByText('Completed', { exact: true })).toBeVisible();
+  await expect(requirements.getByText(/Eligibility is an estimate based on available course information and academic history/)).toBeVisible();
+  await expect(requirements.getByText(/Always verify official enrollment requirements before registering/)).toBeVisible();
+});
