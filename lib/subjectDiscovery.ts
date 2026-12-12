@@ -1,39 +1,42 @@
 import { getString } from "./uhCourseData";
 
+const apiBase = "https://www.sis.hawaii.edu:9350/crseavail/api";
+const headers = {
+  Accept: "*/*",
+  Referer: "https://www.sis.hawaii.edu:9350/crseavail/",
+  "X-Recaptcha-Token": "undefined",
+};
+
 export function validSubjectCode(value: string): boolean {
   return /^[A-Z][A-Z0-9]{0,9}$/.test(value);
 }
 
-export function subjectsFromSchedule(html: string, termCode: string, campusCode: string): string[] {
+export function subjectsFromIndex(payload: unknown, termCode: string, campusCode: string): string[] {
+  if (!Array.isArray(payload)) throw new Error("Unexpected subject index format");
   const subjects = new Set<string>();
-  const base = "https://www.sis.hawaii.edu/uhdad/avail.classes";
-  for (const match of html.matchAll(/<a\b[^>]*\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
-    try {
-      const url = new URL((match[1] ?? match[2] ?? match[3]).replace(/&amp;|&#38;/gi, "&"), base);
-      if (url.origin !== new URL(base).origin || url.pathname !== "/uhdad/avail.classes") continue;
-      if (url.searchParams.get("i") !== campusCode || url.searchParams.get("t") !== termCode) continue;
-      const subject = url.searchParams.get("s")?.trim().toUpperCase() ?? "";
-      if (validSubjectCode(subject)) subjects.add(subject);
-    } catch { continue; }
+  for (const row of payload) {
+    if (!row || typeof row !== "object" || Array.isArray(row)) throw new Error("Unexpected subject index record");
+    const term = getString(row, "stvtermCode");
+    const campus = getString(row, "ssbsectCampCode");
+    const subject = getString(row, "stvsubjCode").toUpperCase();
+    if (!/^\d{6}$/.test(term) || !campus || !validSubjectCode(subject)) throw new Error("Unexpected subject index record");
+    if (term === termCode && campus === campusCode) subjects.add(subject);
   }
   return [...subjects].sort();
 }
 
 export async function discoverSubjects(termCode: string, campusCode: string, fetcher: typeof fetch = fetch): Promise<{ data: string[]; complete: boolean }> {
-  const schedule = new URL("https://www.sis.hawaii.edu/uhdad/avail.classes");
-  schedule.searchParams.set("i", campusCode);
-  schedule.searchParams.set("t", termCode);
   try {
-    const response = await fetcher(schedule, { cache: "no-store", signal: AbortSignal.timeout(8000) });
-    if (!response.ok) throw new Error(`UH schedule request failed: ${response.status}`);
-    const data = subjectsFromSchedule(await response.text(), termCode, campusCode);
+    const response = await fetcher(`${apiBase}/subjects`, { headers, cache: "no-store", signal: AbortSignal.timeout(8000) });
+    if (!response.ok) throw new Error(`UH subjects request failed: ${response.status}`);
+    const data = subjectsFromIndex(await response.json(), termCode, campusCode);
     if (data.length) return { data, complete: true };
   } catch (error) {
-    console.warn("UH schedule departments unavailable:", error);
+    console.warn("UH subject index unavailable:", error);
   }
   const params = new URLSearchParams({ termCode });
-  const response = await fetcher(`https://www.sis.hawaii.edu:9350/crseavail/api/crosslist?${params}`, {
-    headers: { Accept: "*/*", Referer: `https://www.sis.hawaii.edu:9350/crseavail/${termCode}/${campusCode}`, "X-Recaptcha-Token": "undefined" },
+  const response = await fetcher(`${apiBase}/crosslist?${params}`, {
+    headers: { ...headers, Referer: `https://www.sis.hawaii.edu:9350/crseavail/${termCode}/${campusCode}` },
     cache: "no-store", signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) throw new Error(`UH API request failed: ${response.status}`);

@@ -10,40 +10,49 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const out = mkdtempSync(join(tmpdir(), "subject-discovery-"));
 after(() => rmSync(out, { recursive: true, force: true }));
 execFileSync(process.execPath, [fileURLToPath(import.meta.resolve("typescript/bin/tsc")), "--strict", "--skipLibCheck", "--target", "ES2022", "--module", "commonjs", "--rootDir", root, "--outDir", out, join(root, "lib/subjectDiscovery.ts")], { stdio: "inherit" });
-const { subjectsFromSchedule, discoverSubjects } = (await import(pathToFileURL(join(out, "lib/subjectDiscovery.js")).href)).default;
+const { subjectsFromIndex, discoverSubjects } = (await import(pathToFileURL(join(out, "lib/subjectDiscovery.js")).href)).default;
 
-const html = `<a href="./avail.classes?i=MAN&amp;t=202730&amp;s=VIET">Vietnamese</a>
-<a href='./avail.classes?i=MAN&t=202730&s=ICS'>Information & Computer Sciences</a>
-<a href="./avail.classes?i=MAN&t=202730&s=ICS">Duplicate</a>
-<a href="./avail.classes?i=HIL&t=202730&s=MATH">Wrong campus</a>
-<a href="./avail.classes?i=MAN&t=202710&s=COMG">Wrong term</a>
-<a href="https://example.test/uhdad/avail.classes?i=MAN&t=202730&s=BAD">Wrong host</a>`;
+const row = (stvsubjCode, ssbsectCampCode, stvtermCode, stvsubjDesc = stvsubjCode, countStvtermCode = 1) => ({ stvsubjCode, ssbsectCampCode, stvtermCode, stvsubjDesc, stvtermDesc: "Example term", countStvtermCode });
+const index = [
+  row("VIET", "MAN", "202730", "Vietnamese", 4),
+  row("ICS", "MAN", "202730", "Information& Computer Sciences", 54),
+  row("ICS", "MAN", "202730"),
+  row("MATH", "HIL", "202730"),
+  row("COMG", "MAN", "202710"),
+  row("NURS", "MAN", "202733"),
+];
 
-test("department discovery reads offered subjects, including VIET, for the requested campus and term", () => {
-  assert.deepEqual(subjectsFromSchedule(html, "202730", "MAN"), ["ICS", "VIET"]);
-  assert.deepEqual(subjectsFromSchedule(html, "202730", "HIL"), ["MATH"]);
-  assert.deepEqual(subjectsFromSchedule(html, "202710", "MAN"), ["COMG"]);
+test("subject index filters by exact campus and term, sorts and deduplicates departments", () => {
+  assert.deepEqual(subjectsFromIndex(index, "202730", "MAN"), ["ICS", "VIET"]);
+  assert.deepEqual(subjectsFromIndex(index, "202730", "HIL"), ["MATH"]);
+  assert.deepEqual(subjectsFromIndex(index, "202710", "MAN"), ["COMG"]);
+  assert.deepEqual(subjectsFromIndex(index, "202733", "MAN"), ["NURS"]);
+  assert.deepEqual(subjectsFromIndex(index, "202830", "MAN"), []);
 });
 
-test("a complete schedule index does not need the crosslist API", async () => {
+test("a complete official subject index does not need the crosslist API", async () => {
   const requests = [];
-  const result = await discoverSubjects("202730", "MAN", async (url) => { requests.push(String(url)); return new Response(html); });
+  const result = await discoverSubjects("202730", "MAN", async (url) => { requests.push(String(url)); return Response.json(index); });
   assert.deepEqual(result, { data: ["ICS", "VIET"], complete: true });
-  assert.equal(requests.length, 1);
-  assert.match(requests[0], /i=MAN&t=202730/);
+  assert.deepEqual(requests, ["https://www.sis.hawaii.edu:9350/crseavail/api/subjects"]);
 });
 
-test("an unavailable or unrecognized schedule falls back to explicitly partial crosslist data", async () => {
-  for (const schedule of [() => new Response("No department links"), () => new Response(null, { status: 503 })]) {
+test("an unavailable, malformed or unmatched subject index falls back to partial crosslist data", async () => {
+  for (const response of [() => new Response("Not JSON"), () => new Response(null, { status: 503 }), () => Response.json([row("MATH", "HIL", "202730")]), () => Response.json([...index, { error: "Unexpected record" }]), () => Response.json({ error: "Unavailable" })]) {
     const result = await discoverSubjects("202730", "MAN", async (url) => String(url).includes("crosslist") ? Response.json([
       { ssbsectCampCode: "MAN", ssbsectSubjCode: "ICS" },
       { ssbsectCampCode: "HIL", ssbsectSubjCode: "MATH" },
       { ssbsectCampCode: "MAN", ssbsectSubjCode: "" },
-    ]) : schedule());
+    ]) : response());
     assert.deepEqual(result, { data: ["ICS"], complete: false });
   }
 });
 
+test("malformed subject records are not marked complete", () => {
+  assert.throws(() => subjectsFromIndex([...index, row("!", "MAN", "202730")], "202730", "MAN"), /Unexpected subject index record/);
+  assert.throws(() => subjectsFromIndex([...index, null], "202730", "MAN"), /Unexpected subject index record/);
+});
+
 test("empty or invalid department sources fail instead of replacing the cache with an empty list", async () => {
-  await assert.rejects(discoverSubjects("202730", "MAN", async (url) => String(url).includes("crosslist") ? Response.json([]) : new Response("Unavailable")), /no recognizable subjects/);
+  await assert.rejects(discoverSubjects("202730", "MAN", async () => Response.json([])), /no recognizable subjects/);
 });
